@@ -37,6 +37,9 @@
  * off. The brake light keeps its last command, because a hardware
  * comparator can also turn it on. The next 0x541 resumes normal control.
  * ------------------------------------------------------------------------- */
+/* Assumes 0x541 at 20 Hz. Verified against the team's C6 ECU (SendPDUControl
+ * every 50 ms via TIMER_CAN_SEND_MS, in all states including ERROR), so
+ * 500 ms is about 10 missed frames. */
 #define PDU_CONTROL_TIMEOUT_MS  500u
 
 /* ---------------------------------------------------------------------------
@@ -102,14 +105,66 @@
 #endif
 
 /* ---------------------------------------------------------------------------
- * BSPD fault input. Default: active high, external 100k pull-down, so no
- * internal pull. Use GPIO_PULLDOWN / GPIO_PULLUP if the hardware changes.
+ * BSPD fault input: active high (pin high = fault, sets PDU_DATA byte 3
+ * bit 0). The BSPD FAULT output is open drain (2N7002, 10k pull-up to the
+ * BSPD's 5 V): low when good, high on a fault. On the PDU it goes through
+ * a 10k series resistor and a BAT54S clamp to 3.3 V. Every PDU board has
+ * a 100k pull-up to 3.3 V fitted on the MCU side of the series resistor
+ * and clamp, and never a pull-down, so an unplugged cable reads high =
+ * fault: the ECU goes to ERROR and the car will not drive (fail-safe).
+ * An optional 10 nF from the pin to GND (recommended fitted) filters
+ * noise; with the 100k it rises in about 1 ms, well inside the debounce.
+ * The clamp lets the pin sit near 3.5 V on a fault, so the BSPD input
+ * must be a 5 V-tolerant (FT) pin.
+ *
+ * Bench without a BSPD: jumper the BSPD fault pin to GND, ideally with a
+ * dummy mating plug whose signal is shorted to GND. That reads healthy;
+ * removing it tests the fault path. The jumper or dummy plug MUST be
+ * removed before the board goes in the car, or a real BSPD fault would
+ * never be seen.
+ *
+ * Debounce: the pin is read on every main-loop pass. The loop never
+ * blocks, so that is many samples per 1 ms HAL tick. A fault is reported
+ * only after the pin has read high continuously for BSPD_DEBOUNCE_MS (the
+ * 1 ms tick makes the effective time BSPD_DEBOUNCE_MS - 1 to
+ * BSPD_DEBOUNCE_MS). Any low sample restarts the timer and clears the
+ * fault at once. The fault starts cleared at boot. Limited to 1..50 ms so
+ * the added fault latency stays under half the 100 ms PDU_DATA period.
+ *
+ * The pin is always a GPIO input with the internal pull NONE; the fitted
+ * external 100k does the pull-up. A healthy low is then
+ * 3.3 V * 10k / (10k + 100k) = 0.30 V, under VIL max (0.3 * VDD = 0.99 V
+ * at 3.3 V). There is no internal pull-up option: in parallel with the
+ * 100k, the STM32G0 internal pull-up (25/40/55 kΩ min/typ/max, DS13560)
+ * would put a healthy low at about 1.10 V worst case, above VIL max, so
+ * a good BSPD could read as a fault. Defining BSPD_INTERNAL_PULLUP is a
+ * build error.
+ *
+ * The internal pull must never be a pull-down: against the 100k pull-up
+ * it would hold an unplugged input near 0.9 V, which reads low (healthy),
+ * so a disconnected BSPD would let the car drive. Active low is rejected
+ * for the same reason.
  * ------------------------------------------------------------------------- */
 #ifndef BSPD_FAULT_ACTIVE_HIGH
-#define BSPD_FAULT_ACTIVE_HIGH  1       /* 1: high = fault, 0: low = fault */
+#define BSPD_FAULT_ACTIVE_HIGH  1       /* high = fault; must stay 1 */
 #endif
-#ifndef BSPD_INPUT_PULL
+#if !BSPD_FAULT_ACTIVE_HIGH
+#error "BSPD input must be active high: with the pull-up, active low makes an unplugged BSPD read healthy"
+#endif
+
+#ifdef BSPD_INTERNAL_PULLUP
+#error "BSPD_INTERNAL_PULLUP was removed: with the fitted 100k, the internal pull-up puts a healthy low at ~1.1 V worst case, above VIL max (0.99 V)"
+#endif
+#ifdef BSPD_INPUT_PULL
+#error "BSPD_INPUT_PULL is fixed at GPIO_NOPULL (external 100k pull-up; a pull-down is not allowed)"
+#endif
 #define BSPD_INPUT_PULL         GPIO_NOPULL
+
+#ifndef BSPD_DEBOUNCE_MS
+#define BSPD_DEBOUNCE_MS        20u     /* high this long before a fault is reported */
+#endif
+#if (BSPD_DEBOUNCE_MS < 1) || (BSPD_DEBOUNCE_MS > 50)
+#error "BSPD_DEBOUNCE_MS must be 1..50"
 #endif
 
 /* ---------------------------------------------------------------------------
@@ -119,13 +174,15 @@
 #define COOLING_STAGGER_MS      100u
 
 /* ---------------------------------------------------------------------------
- * Ready-to-drive buzzer: one 2 s sound per rising edge of the buzzer bit
- * (EV.9.7.2 requires 1 to 3 s). Re-arms only after the bit clears.
+ * Ready-to-drive buzzer: on while PDU_CONTROL bit 1 is set, off when it is
+ * clear. The ECU times the 2 s sound (EV.9.7.2 requires 1 to 3 s) by
+ * clearing the bit itself. A CAN timeout forces the buzzer off.
  * BUZZER_PASSIVE_PWM = 0: BTS channel fully on (active buzzer, default).
  * BUZZER_PASSIVE_PWM = 1: square wave at BUZZER_PWM_FREQ_HZ on the BTS IN
- * pin for a passive buzzer (needs the buzzer pin on a timer channel).
+ * pin for a passive buzzer (the pin must be a timer channel). The wave is
+ * started when the output turns on and stopped when it turns off; the pin
+ * is held low at boot, while the bit is clear, and during a CAN timeout.
  * ------------------------------------------------------------------------- */
-#define BUZZER_ON_TIME_MS       2000u
 #ifndef BUZZER_PASSIVE_PWM
 #define BUZZER_PASSIVE_PWM      0       /* TODO: confirm buzzer type */
 #endif

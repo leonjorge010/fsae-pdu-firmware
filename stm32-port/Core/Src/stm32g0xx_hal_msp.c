@@ -62,8 +62,9 @@ void HAL_TIM_PWM_MspInit(TIM_HandleTypeDef *htim)
     }
 #if BUZZER_PASSIVE_PWM
     if (htim->Instance == BUZZER_TIM) {
+        /* Clock only. The pin stays a GPIO driven low until pdu_app
+         * connects it to the timer for an actual buzz. */
         BUZZER_TIM_CLK_ENABLE();
-        af_pin(BUZZER_PORT, BUZZER_PIN, BUZZER_TIM_AF);
     }
 #endif
 }

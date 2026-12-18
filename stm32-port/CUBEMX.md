@@ -12,7 +12,7 @@ The steps below give exactly the settings the firmware expects, so a CubeIDE pro
 
 ## 2. Pinout
 
-Every pin is a **TODO placeholder** until the schematic is finished. Use the pins from `Core/Inc/board_pins.h`, give each one the label shown (same name as the define without `_PORT`/`_PIN`), and update `board_pins.h` and CubeMX together whenever a pin changes.
+Every pin is a **TODO placeholder** until the schematic is finished. Use the pins from `Core/Inc/board_pins.h`, give each one the label shown (same name as the define without `_PORT`/`_PIN`), and update `board_pins.h` and CubeMX together whenever a pin changes. The BSPD fault input must go on a 5 V-tolerant (FT) pin (see the BSPD note below).
 
 | Function | Label | Mode | Placeholder in `board_pins.h` |
 |---|---|---|---|
@@ -32,13 +32,15 @@ Every pin is a **TODO placeholder** until the schematic is finished. Use the pin
 | U7 IS | `U7_IS` | ADC1_IN1 | PA1 |
 | U8 IS | `U8_IS` | ADC1_IN4 | PA4 |
 | U9 IS | `U9_IS` | ADC1_IN5 | PA5 |
-| BSPD fault | `BSPD_FAULT` | GPIO_Input, no pull | PC0 |
+| BSPD fault | `BSPD_FAULT` | GPIO_Input, no pull (100k pull-up fitted on the board; never pull-down) | PC0 |
 | DRS servo PWM | `DRS_PWM` | TIM3_CH1 | PA6 |
 | Debug UART TX / RX (ST-Link VCP) | `DEBUG_UART_TX` / `DEBUG_UART_RX` | USART2_TX / USART2_RX | PA2 / PA3 |
 
 The TCAN1044 STB pin is hardwired to GND (always normal mode). Do not assign an MCU pin to it.
 
 Load outputs (pump, fans, brake, buzzer, spare) and every DSEL pin: push-pull, no pull, low speed, initial level **Low**. Every DEN pin: same settings, initial level **High** (current sense enabled, DSEL on channel 0).
+
+BSPD fault input: GPIO pull = **No pull-up and no pull-down**. Every board has a 100k pull-up to 3.3 V fitted on the MCU side of the 10k series resistor and BAT54S clamp (plus an optional 10 nF to GND, recommended fitted), so a disconnected BSPD cable reads high, which is a fault (fail-safe). When choosing the final pin, use a **5 V-tolerant (FT) pin**: the clamp lets the input sit near 3.5 V on a fault. Placeholder PC0 is FT_a on the STM32G0B1 (LQFP64 pin 13), so it meets that rule. Debouncing is in firmware (`BSPD_DEBOUNCE_MS`); do not add an EXTI or input filter in CubeMX. Never pick "Pull-up": in parallel with the fitted 100k, a healthy low can sit at about 1.1 V, above VIL (see `pdu_config.h`). Never pick "Pull-down": against the 100k pull-up it holds an unplugged input low, which reads as healthy.
 
 ## 3. System core
 
@@ -102,7 +104,7 @@ Rank order matters: `pdu_sense.c` expects LV first, then U7, U8, U9.
 
 **TIM3** (DRS servo, 50 Hz): Channel 1 = PWM Generation CH1, prescaler 63 (1 MHz, 1 tick = 1 us), counter up, period 19999, auto-reload preload Enable, PWM mode 1, pulse 1000, polarity High.
 
-**TIM14** (only with `BUZZER_PASSIVE_PWM = 1`): Channel 1 = PWM Generation CH1 on the buzzer pin, prescaler 63, period `1000000 / BUZZER_PWM_FREQ_HZ - 1` (499 for 2 kHz), auto-reload preload Enable, PWM mode 1, pulse 0.
+**TIM14** (only with `BUZZER_PASSIVE_PWM = 1`): Channel 1 = PWM Generation CH1 on the buzzer pin, prescaler 63, period `1000000 / BUZZER_PWM_FREQ_HZ - 1` (499 for 2 kHz), auto-reload preload Enable, PWM mode 1, pulse 0. Leave the pin a GPIO output, initial level low. The firmware connects it to TIM14 only while the buzzer is on, and drives it low again when the buzzer turns off (boot, bit clear, or CAN timeout). Do not also call `HAL_TIM_PWM_Start` on this timer from `main`.
 
 **USART2** (debug output to the ST-Link VCP): Asynchronous, 115200 baud, 8 bits, no parity, 1 stop bit, no flow control. NVIC: enable "USART2 + LPUART2 global interrupt", priority 3.
 

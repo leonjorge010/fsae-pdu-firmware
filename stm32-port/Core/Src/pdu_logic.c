@@ -10,10 +10,9 @@
 void pdu_logic_init(pdu_logic_t *s, uint32_t now_ms)
 {
     memset(s, 0, sizeof(*s));
-    /* Start the control timeout from boot, so cooling comes on 500 ms after
-     * power-up if the ECU is silent. */
+    /* Outputs start off, buzzer included. The control timeout starts now,
+     * so cooling comes on 500 ms after power-up if the ECU is silent. */
     s->last_control_ms = now_ms;
-    s->buzzer_armed = true;
 }
 
 void pdu_logic_on_control(pdu_logic_t *s, const uint8_t *data, uint8_t len,
@@ -50,9 +49,20 @@ void pdu_logic_set_lv_raw(pdu_logic_t *s, uint16_t raw)
     }
 }
 
-void pdu_logic_set_bspd(pdu_logic_t *s, bool fault)
+void pdu_logic_set_bspd(pdu_logic_t *s, bool pin_high, uint32_t now_ms)
 {
-    s->bspd_fault = fault;
+    if (!pin_high) {
+        s->bspd_pin_high = false;
+        s->bspd_fault = false;
+        return;
+    }
+    if (!s->bspd_pin_high) {
+        s->bspd_pin_high = true;
+        s->bspd_high_since_ms = now_ms;
+    }
+    if ((uint32_t)(now_ms - s->bspd_high_since_ms) >= BSPD_DEBOUNCE_MS) {
+        s->bspd_fault = true;
+    }
 }
 
 bool pdu_logic_control_timed_out(const pdu_logic_t *s, uint32_t now_ms)
@@ -93,32 +103,6 @@ static void step_cooling(pdu_logic_t *s, uint32_t now_ms)
     s->out.bat_fan = s->cooling_stage >= 3u;
 }
 
-static void step_buzzer(pdu_logic_t *s, uint32_t now_ms, bool timed_out)
-{
-    const bool requested = (s->control[0] & CTRL_BIT_BUZZER) != 0u;
-
-    if (s->buzzer_on &&
-        (uint32_t)(now_ms - s->buzzer_start_ms) >= BUZZER_ON_TIME_MS) {
-        s->buzzer_on = false;
-    }
-
-    /* A CAN timeout is not the bit clearing, so it must not re-arm or
-     * start a new sound. The 2 s timer still runs, so the sound cannot
-     * stretch past the limit if the ECU returns mid-buzz. */
-    if (!timed_out) {
-        if (!requested && !s->buzzer_on) {
-            s->buzzer_armed = true;
-        }
-        if (requested && s->buzzer_armed && !s->buzzer_on) {
-            s->buzzer_on = true;
-            s->buzzer_armed = false;
-            s->buzzer_start_ms = now_ms;
-        }
-    }
-
-    s->out.buzzer = s->buzzer_on && !timed_out;
-}
-
 void pdu_logic_step(pdu_logic_t *s, uint32_t now_ms)
 {
     const bool timed_out = pdu_logic_control_timed_out(s, now_ms);
@@ -129,8 +113,10 @@ void pdu_logic_step(pdu_logic_t *s, uint32_t now_ms)
     s->out.brake_light = (s->control[0] & CTRL_BIT_BRAKE_LIGHT) != 0u;
     /* Timeout closes the flap (closed PWM). The next 0x541 follows the bit. */
     s->out.drs_open = !timed_out && (s->control[0] & CTRL_BIT_DRS) != 0u;
+    /* The ECU times the ready-to-drive sound (it clears the bit after 2 s),
+     * so the buzzer just follows the bit. Timeout forces it off. */
+    s->out.buzzer = !timed_out && (s->control[0] & CTRL_BIT_BUZZER) != 0u;
     step_cooling(s, now_ms);
-    step_buzzer(s, now_ms, timed_out);
 }
 
 pdu_bts_is_t pdu_bts_from_mv(uint16_t is_mv, uint32_t kilis)
