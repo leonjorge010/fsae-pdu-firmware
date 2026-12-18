@@ -132,12 +132,18 @@
  * the added fault latency stays under half the 100 ms PDU_DATA period.
  *
  * The external 100k does the pull-up, so the internal pull is off by
- * default. BSPD_INTERNAL_PULLUP = 1 adds the internal pull-up in parallel.
- * It sits behind the 10k series resistor, so a healthy low reads
- * 3.3 V * 10k / (10k + R_pu). With the 100k in parallel that is about
- * 0.85 V at the 40k typical and about 1.1 V at the 25k minimum, which is
- * above VIL (0.3 x 3.3 V), so a healthy BSPD could read as a fault. Check
- * the margin before enabling it.
+ * default. With only that 100k, a healthy low is
+ * 3.3 V * 10k / (10k + 100k) = 0.30 V, which is under VIL max
+ * (0.3 * VDD = 0.99 V at 3.3 V).
+ *
+ * BSPD_INTERNAL_PULLUP = 1 adds the internal pull-up in parallel with the
+ * 100k, on the MCU side of the 10k. A healthy low then reads
+ * 3.3 V * 10k / (10k + R_pu). STM32G0 RPU is 25/40/55 kΩ (min/typ/max,
+ * DS13560): parallel with 100k that is about 1.10 V at 25 kΩ and about
+ * 0.85 V at 40 kΩ. 0.85 V is still under VIL max; 1.10 V is above it and
+ * below VIH, so a healthy BSPD is not guaranteed to read low. Leave this
+ * at 0. The option stays in the tree; do not enable it while the 100k
+ * is fitted.
  *
  * The internal pull must never be a pull-down: against the 100k pull-up
  * it would hold an unplugged input near 0.9 V, which reads low (healthy),

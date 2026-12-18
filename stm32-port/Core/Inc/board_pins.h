@@ -106,9 +106,11 @@
  * pull-down ever. No internal pull by default; never an internal
  * pull-down. Debounced in pdu_logic (BSPD_DEBOUNCE_MS, see pdu_config.h).
  * PIN SELECTION: must be a 5 V-tolerant (FT) pin; the clamp lets it sit
- * near 3.5 V on a fault.
+ * near 3.5 V on a fault. Placeholder PC0 is FT_a on the STM32G0B1
+ * (LQFP64 pin 13, DS13560): 5 V tolerant, with an analog switch that is
+ * off in GPIO input mode, so this placeholder meets the FT rule.
  * ------------------------------------------------------------------------- */
-#define BSPD_FAULT_PORT         GPIOC        /* TODO: final pin (placeholder PC0) */
+#define BSPD_FAULT_PORT         GPIOC        /* TODO: final pin (placeholder PC0, FT_a) */
 #define BSPD_FAULT_PIN          GPIO_PIN_0
 
 /* ---------------------------------------------------------------------------
