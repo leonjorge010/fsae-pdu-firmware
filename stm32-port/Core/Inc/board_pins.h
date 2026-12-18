@@ -103,8 +103,8 @@
  * series resistor, BAT54S clamp to 3.3 V, and a 100k pull-up to 3.3 V
  * fitted on every board on the MCU side of both, so an unplugged cable
  * reads high = fault. Optional 10 nF pin to GND (recommended fitted). No
- * pull-down ever. No internal pull by default; never an internal
- * pull-down. Debounced in pdu_logic (BSPD_DEBOUNCE_MS, see pdu_config.h).
+ * pull-down ever. The MCU internal pull is always NONE (no internal
+ * pull-up or pull-down). Debounced in pdu_logic (BSPD_DEBOUNCE_MS, see pdu_config.h).
  * PIN SELECTION: must be a 5 V-tolerant (FT) pin; the clamp lets it sit
  * near 3.5 V on a fault. Placeholder PC0 is FT_a on the STM32G0B1
  * (LQFP64 pin 13, DS13560): 5 V tolerant, with an analog switch that is

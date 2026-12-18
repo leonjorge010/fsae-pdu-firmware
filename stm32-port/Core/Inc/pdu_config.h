@@ -131,19 +131,14 @@
  * fault at once. The fault starts cleared at boot. Limited to 1..50 ms so
  * the added fault latency stays under half the 100 ms PDU_DATA period.
  *
- * The external 100k does the pull-up, so the internal pull is off by
- * default. With only that 100k, a healthy low is
- * 3.3 V * 10k / (10k + 100k) = 0.30 V, which is under VIL max
- * (0.3 * VDD = 0.99 V at 3.3 V).
- *
- * BSPD_INTERNAL_PULLUP = 1 adds the internal pull-up in parallel with the
- * 100k, on the MCU side of the 10k. A healthy low then reads
- * 3.3 V * 10k / (10k + R_pu). STM32G0 RPU is 25/40/55 kΩ (min/typ/max,
- * DS13560): parallel with 100k that is about 1.10 V at 25 kΩ and about
- * 0.85 V at 40 kΩ. 0.85 V is still under VIL max; 1.10 V is above it and
- * below VIH, so a healthy BSPD is not guaranteed to read low. Leave this
- * at 0. The option stays in the tree; do not enable it while the 100k
- * is fitted.
+ * The pin is always a GPIO input with the internal pull NONE; the fitted
+ * external 100k does the pull-up. A healthy low is then
+ * 3.3 V * 10k / (10k + 100k) = 0.30 V, under VIL max (0.3 * VDD = 0.99 V
+ * at 3.3 V). There is no internal pull-up option: in parallel with the
+ * 100k, the STM32G0 internal pull-up (25/40/55 kΩ min/typ/max, DS13560)
+ * would put a healthy low at about 1.10 V worst case, above VIL max, so
+ * a good BSPD could read as a fault. Defining BSPD_INTERNAL_PULLUP is a
+ * build error.
  *
  * The internal pull must never be a pull-down: against the 100k pull-up
  * it would hold an unplugged input near 0.9 V, which reads low (healthy),
@@ -157,17 +152,13 @@
 #error "BSPD input must be active high: with the pull-up, active low makes an unplugged BSPD read healthy"
 #endif
 
-#ifndef BSPD_INTERNAL_PULLUP
-#define BSPD_INTERNAL_PULLUP    0       /* 0: no internal pull (external 100k pull-up) */
+#ifdef BSPD_INTERNAL_PULLUP
+#error "BSPD_INTERNAL_PULLUP was removed: with the fitted 100k, the internal pull-up puts a healthy low at ~1.1 V worst case, above VIL max (0.99 V)"
 #endif
 #ifdef BSPD_INPUT_PULL
-#error "Set BSPD_INTERNAL_PULLUP instead of BSPD_INPUT_PULL (a pull-down is not allowed)"
+#error "BSPD_INPUT_PULL is fixed at GPIO_NOPULL (external 100k pull-up; a pull-down is not allowed)"
 #endif
-#if BSPD_INTERNAL_PULLUP
-#define BSPD_INPUT_PULL         GPIO_PULLUP
-#else
 #define BSPD_INPUT_PULL         GPIO_NOPULL
-#endif
 
 #ifndef BSPD_DEBOUNCE_MS
 #define BSPD_DEBOUNCE_MS        20u     /* high this long before a fault is reported */
