@@ -6,7 +6,22 @@
  */
 #include "pdu_can.h"
 
+#include <string.h>
+
 #include "main.h"
+
+/* HAL v1.4.7 stores a classic DLC as the byte count (FDCAN_DLC_BYTES_8 == 8)
+ * and shifts it by 16 when it writes the TX element. NominalTimeSeg* values
+ * are time quanta; the HAL subtracts 1 for the NBTP fields.
+ * Kernel clock is PCLK1 with CKDIV = 1: 64 MHz / 4 / 32 tq = 500 kbit/s,
+ * sample point (1 + 27) / 32 = 87.5 %. */
+_Static_assert(FDCAN_DLC_BYTES_8 == 8u, "classic DLC code is the byte count");
+_Static_assert(CAN_NOMINAL_PRESCALER * (1u + CAN_NOMINAL_TSEG1 + CAN_NOMINAL_TSEG2) == 128u,
+               "64 MHz kernel / 128 = 500 kbit/s");
+_Static_assert((1u + CAN_NOMINAL_TSEG1) * 1000u /
+                   (1u + CAN_NOMINAL_TSEG1 + CAN_NOMINAL_TSEG2) == 875u,
+               "sample point is 87.5%");
+_Static_assert(CAN_NOMINAL_SJW <= CAN_NOMINAL_TSEG2, "SJW must not exceed time segment 2");
 
 void pdu_can_start(void)
 {
@@ -36,15 +51,21 @@ void pdu_can_start(void)
 bool pdu_can_receive_control(uint8_t data[8], uint8_t *len)
 {
     FDCAN_RxHeaderTypeDef rx;
+    /* HAL_FDCAN_GetRxMessage copies DLCtoBytes[dlc] bytes (up to 64). Classic
+     * frames are at most 8, but the copy must not run into a short buffer. */
+    uint8_t raw[64];
 
     while (HAL_FDCAN_GetRxFifoFillLevel(&hfdcan1, FDCAN_RX_FIFO0) > 0u) {
-        if (HAL_FDCAN_GetRxMessage(&hfdcan1, FDCAN_RX_FIFO0, &rx, data) != HAL_OK) {
+        if (HAL_FDCAN_GetRxMessage(&hfdcan1, FDCAN_RX_FIFO0, &rx, raw) != HAL_OK) {
             return false;
         }
         if (rx.IdType == FDCAN_STANDARD_ID && rx.Identifier == PDU_CONTROL_ID &&
-            rx.RxFrameType == FDCAN_DATA_FRAME) {
-            /* Classic CAN: the HAL's DLC code equals the byte count (0-8). */
-            *len = (uint8_t)(rx.DataLength > 8u ? 8u : rx.DataLength);
+            rx.RxFrameType == FDCAN_DATA_FRAME && rx.FDFormat == FDCAN_CLASSIC_CAN &&
+            rx.DataLength <= 8u) {
+            const uint8_t n = (uint8_t)rx.DataLength;
+            memset(data, 0, 8);
+            memcpy(data, raw, n);
+            *len = n;
             return true;
         }
     }
@@ -55,7 +76,9 @@ bool pdu_can_send_data(const uint8_t data[8])
 {
     FDCAN_TxHeaderTypeDef tx = {0};
 
-    if (HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan1) == 0u) {
+    /* While bus-off the FIFO would accept frames that only go out, stale,
+     * after recovery. Leave the FIFO empty until the controller is back. */
+    if (pdu_can_is_bus_off() || HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan1) == 0u) {
         return false;
     }
 
@@ -79,10 +102,15 @@ bool pdu_can_is_bus_off(void)
 
 void pdu_can_service(void)
 {
-    /* On bus-off the controller sets CCCR.INIT and stops. Clearing INIT
-     * starts the standard recovery (128 x 11 recessive bits), after which
-     * it rejoins the bus on its own. */
-    if (pdu_can_is_bus_off() && (hfdcan1.Instance->CCCR & FDCAN_CCCR_INIT) != 0u) {
+    /* On bus-off the controller sets CCCR.INIT and stops. Cancel anything
+     * still queued, then clear INIT to start the standard recovery
+     * (129 x 11 recessive bits). The controller rejoins on its own. */
+    if (!pdu_can_is_bus_off()) {
+        return;
+    }
+    (void)HAL_FDCAN_AbortTxRequest(&hfdcan1,
+                                   FDCAN_TX_BUFFER0 | FDCAN_TX_BUFFER1 | FDCAN_TX_BUFFER2);
+    if ((hfdcan1.Instance->CCCR & FDCAN_CCCR_INIT) != 0u) {
         CLEAR_BIT(hfdcan1.Instance->CCCR, FDCAN_CCCR_INIT);
     }
 }

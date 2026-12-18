@@ -64,6 +64,20 @@ static void test_lv_hysteresis(void)
     CHECK(!s.lv_fault);                             /* in the band: hold */
 }
 
+static void test_lv_invalid_is_fault(void)
+{
+    pdu_logic_t s;
+    uint8_t out[8];
+
+    pdu_logic_init(&s, 0);
+    memset(out, 0xAA, sizeof(out));
+    pdu_logic_pack_data(&s, out);
+    CHECK(out[0] == 0 && out[1] == 0);
+    CHECK(out[2] == 0x01);                          /* no sample yet: fault */
+    CHECK(out[3] == 0);
+    CHECK(out[4] == 0 && out[5] == 0 && out[6] == 0 && out[7] == 0);
+}
+
 static void test_data_frame(void)
 {
     pdu_logic_t s;
@@ -206,6 +220,7 @@ int main(void)
 {
     test_lv_conversion();
     test_lv_hysteresis();
+    test_lv_invalid_is_fault();
     test_data_frame();
     test_brake_and_drs();
     test_short_frame();

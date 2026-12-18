@@ -50,6 +50,16 @@
 
 /* ADC sequence period (LV + the three BTS IS pins). */
 #define SENSE_PERIOD_MS         10u
+/* If one sequence never finishes, drop it and try again. */
+#define ADC_SEQUENCE_TIMEOUT_MS 20u
+
+/* Independent watchdog, clocked from LSI (nominal 32 kHz, not the HSE).
+ * Timeout = (reload + 1) * prescaler / LSI ≈ IWDG_TIMEOUT_MS.
+ * The main loop refreshes it every pass. A hung loop resets the MCU. */
+#define IWDG_TIMEOUT_MS         1000u
+#define IWDG_LSI_HZ             32000u
+#define IWDG_PRESCALER_DIV      32u
+#define IWDG_RELOAD_VALUE       ((IWDG_TIMEOUT_MS * (IWDG_LSI_HZ / IWDG_PRESCALER_DIV)) / 1000u - 1u)
 
 /* ---------------------------------------------------------------------------
  * BTS current sense (IS pins). Read only; not sent on CAN.

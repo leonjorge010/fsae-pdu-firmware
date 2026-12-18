@@ -118,11 +118,14 @@ void pdu_app_run(void)
     pdu_logic_step(&pdu, now);
     apply_outputs(&pdu.out);
 
+    /* A full TX FIFO or a bus-off returns false. Keep the deadline so the
+     * next loop retries with a fresh payload instead of skipping 100 ms. */
     if ((uint32_t)(now - last_data_tx_ms) >= PDU_DATA_PERIOD_MS) {
         uint8_t data[8];
-        last_data_tx_ms = now;
         pdu_logic_pack_data(&pdu, data);
-        (void)pdu_can_send_data(data);
+        if (pdu_can_send_data(data)) {
+            last_data_tx_ms = now;
+        }
     }
 
     if ((uint32_t)(now - last_debug_ms) >= DEBUG_PRINT_PERIOD_MS) {

@@ -24,8 +24,13 @@ FDCAN_HandleTypeDef hfdcan1;
 TIM_HandleTypeDef   htim_drs;
 TIM_HandleTypeDef   htim_buzzer;
 UART_HandleTypeDef  huart_debug;
+IWDG_HandleTypeDef  hiwdg;
+
+_Static_assert(IWDG_RELOAD_VALUE > 0u && IWDG_RELOAD_VALUE <= 4095u, "IWDG reload");
+_Static_assert(IWDG_PRESCALER_DIV == 32u, "IWDG prescaler constant must match IWDG_PRESCALER_32");
 
 static void SystemClock_Config(void);
+static void MX_IWDG_Init(void);
 static void MX_GPIO_Init(void);
 static void MX_ADC1_Init(void);
 static void MX_FDCAN1_Init(void);
@@ -40,6 +45,8 @@ static void MX_DEBUG_UART_Init(void);
 int main(void)
 {
     HAL_Init();
+    /* LSI is independent of the HSE, so a failed clock start still resets. */
+    MX_IWDG_Init();
     SystemClock_Config();
 
     MX_GPIO_Init();
@@ -59,8 +66,24 @@ int main(void)
 
     while (1) {
         /* USER CODE BEGIN 3 */
+        (void)HAL_IWDG_Refresh(&hiwdg);
         pdu_app_run();
         /* USER CODE END 3 */
+    }
+}
+
+/* ~1 s nominal. Frozen while the debugger is halted so a breakpoint
+ * does not reset the chip. Once started, the IWDG cannot be stopped. */
+static void MX_IWDG_Init(void)
+{
+    __HAL_DBGMCU_FREEZE_IWDG();
+
+    hiwdg.Instance = IWDG;
+    hiwdg.Init.Prescaler = IWDG_PRESCALER_32;
+    hiwdg.Init.Reload = IWDG_RELOAD_VALUE;
+    hiwdg.Init.Window = IWDG_WINDOW_DISABLE;
+    if (HAL_IWDG_Init(&hiwdg) != HAL_OK) {
+        Error_Handler();
     }
 }
 

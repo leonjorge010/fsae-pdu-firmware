@@ -35,6 +35,7 @@ HAL_SRCS := \
   $(HAL_SRC_DIR)/stm32g0xx_hal_flash.c \
   $(HAL_SRC_DIR)/stm32g0xx_hal_flash_ex.c \
   $(HAL_SRC_DIR)/stm32g0xx_hal_gpio.c \
+  $(HAL_SRC_DIR)/stm32g0xx_hal_iwdg.c \
   $(HAL_SRC_DIR)/stm32g0xx_hal_pwr.c \
   $(HAL_SRC_DIR)/stm32g0xx_hal_pwr_ex.c \
   $(HAL_SRC_DIR)/stm32g0xx_hal_rcc.c \

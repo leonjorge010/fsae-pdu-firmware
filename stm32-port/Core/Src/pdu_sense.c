@@ -17,6 +17,7 @@
 #define SEQ_LEN 4u
 
 static uint32_t last_start_ms;
+static uint32_t convert_start_ms;
 static bool     converting;
 static uint8_t  seq_index;
 static uint16_t seq_raw[SEQ_LEN];
@@ -98,8 +99,15 @@ bool pdu_sense_poll(uint32_t now_ms)
             seq_index = 0;
             if (HAL_ADC_Start(&hadc1) == HAL_OK) {
                 converting = true;
+                convert_start_ms = now_ms;
             }
         }
+        return false;
+    }
+
+    if ((uint32_t)(now_ms - convert_start_ms) >= ADC_SEQUENCE_TIMEOUT_MS) {
+        (void)HAL_ADC_Stop(&hadc1);
+        converting = false;
         return false;
     }
 

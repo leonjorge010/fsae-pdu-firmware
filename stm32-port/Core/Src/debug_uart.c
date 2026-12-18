@@ -39,9 +39,16 @@ void debug_printf(const char *fmt, ...)
         tx_buf[head % DEBUG_UART_BUFFER_SIZE] = (uint8_t)line[i];
         head++;
     }
-    tx_head = head;
 
-    __HAL_UART_ENABLE_IT(&huart_debug, UART_IT_TXE);
+    /* Publish the new head and arm TXE together. The IRQ only reads the
+     * buffer, so it must not run between the head store and the enable, and
+     * the head store must not move ahead of the byte writes. */
+    __disable_irq();
+    tx_head = head;
+    if (tx_tail != tx_head) {
+        __HAL_UART_ENABLE_IT(&huart_debug, UART_IT_TXE);
+    }
+    __enable_irq();
 }
 
 void debug_uart_irq_handler(void)

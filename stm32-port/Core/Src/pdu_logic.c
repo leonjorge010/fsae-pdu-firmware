@@ -131,7 +131,9 @@ void pdu_logic_pack_data(const pdu_logic_t *s, uint8_t out[8])
 {
     out[0] = (uint8_t)(s->lv_cv & 0xFFu);
     out[1] = (uint8_t)((s->lv_cv >> 8) & 0xFFu);
-    out[2] = s->lv_fault ? 0x01u : 0x00u;
+    /* No conversion yet: report a fault. A dead ADC must not look like 0 V
+     * and healthy. The first sample lands well before the first 10 Hz frame. */
+    out[2] = (!s->lv_valid || s->lv_fault) ? 0x01u : 0x00u;
     out[3] = s->bspd_fault ? 0x01u : 0x00u;
     /* TODO: bytes 4-7 could carry BTS IS current readings, but that needs a
      * matching ECU change. Keep them zero so the protocol stays unchanged. */
