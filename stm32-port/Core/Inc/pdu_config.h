@@ -105,13 +105,42 @@
 #endif
 
 /* ---------------------------------------------------------------------------
- * BSPD fault input. Default: active high, external 100k pull-down, so no
- * internal pull. Use GPIO_PULLDOWN / GPIO_PULLUP if the hardware changes.
+ * BSPD fault input: fail-safe, active high (pin high = fault, sets
+ * PDU_DATA byte 3 bit 0). The BSPD FAULT output is open drain (2N7002,
+ * 10k pull-up to the BSPD's 5 V): low when good, high on a fault. On the
+ * PDU it goes through a 10k series resistor and a BAT54S clamp to 3.3 V,
+ * with a fixed external 100k pull-up to 3.3 V on the MCU side. A
+ * disconnected cable therefore reads high, i.e. as a BSPD fault, so the
+ * ECU goes to ERROR and the car will not drive.
+ *
+ * The external 100k does the pull-up, so the internal pull is off by
+ * default. BSPD_INTERNAL_PULLUP = 1 selects the internal pull-up instead
+ * (for a board without the external 100k). It sits behind the 10k series
+ * resistor, so a healthy low reads 3.3 V * 10k / (10k + R_pu): about
+ * 0.66 V at the 40k typical, close to VIL at the 25k minimum. Do not use
+ * it together with the external 100k without checking that margin.
+ *
+ * The internal pull must never be a pull-down: against the 100k pull-up it
+ * would hold an unplugged input near 0.9 V, which reads low (healthy), so
+ * a disconnected BSPD would let the car drive. Active low is rejected for
+ * the same reason.
  * ------------------------------------------------------------------------- */
 #ifndef BSPD_FAULT_ACTIVE_HIGH
-#define BSPD_FAULT_ACTIVE_HIGH  1       /* 1: high = fault, 0: low = fault */
+#define BSPD_FAULT_ACTIVE_HIGH  1       /* high = fault; must stay 1 */
 #endif
-#ifndef BSPD_INPUT_PULL
+#if !BSPD_FAULT_ACTIVE_HIGH
+#error "BSPD input must be active high: with the pull-up, active low makes an unplugged BSPD read healthy"
+#endif
+
+#ifndef BSPD_INTERNAL_PULLUP
+#define BSPD_INTERNAL_PULLUP    0       /* 0: no internal pull (external 100k pull-up) */
+#endif
+#ifdef BSPD_INPUT_PULL
+#error "Set BSPD_INTERNAL_PULLUP instead of BSPD_INPUT_PULL (a pull-down is not allowed)"
+#endif
+#if BSPD_INTERNAL_PULLUP
+#define BSPD_INPUT_PULL         GPIO_PULLUP
+#else
 #define BSPD_INPUT_PULL         GPIO_NOPULL
 #endif
 

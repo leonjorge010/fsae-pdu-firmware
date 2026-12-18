@@ -16,14 +16,10 @@ static pdu_logic_t pdu;
 static uint32_t last_data_tx_ms;
 static uint32_t last_debug_ms;
 
+/* Active high (pdu_config.h): an unplugged cable is pulled high = fault. */
 static bool read_bspd_fault(void)
 {
-    const bool high = HAL_GPIO_ReadPin(BSPD_FAULT_PORT, BSPD_FAULT_PIN) == GPIO_PIN_SET;
-#if BSPD_FAULT_ACTIVE_HIGH
-    return high;
-#else
-    return !high;
-#endif
+    return HAL_GPIO_ReadPin(BSPD_FAULT_PORT, BSPD_FAULT_PIN) == GPIO_PIN_SET;
 }
 
 static void write_pin(GPIO_TypeDef *port, uint16_t pin, bool on)

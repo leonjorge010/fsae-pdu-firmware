@@ -32,13 +32,15 @@ Every pin is a **TODO placeholder** until the schematic is finished. Use the pin
 | U7 IS | `U7_IS` | ADC1_IN1 | PA1 |
 | U8 IS | `U8_IS` | ADC1_IN4 | PA4 |
 | U9 IS | `U9_IS` | ADC1_IN5 | PA5 |
-| BSPD fault | `BSPD_FAULT` | GPIO_Input, no pull | PC0 |
+| BSPD fault | `BSPD_FAULT` | GPIO_Input, no pull (external 100k pull-up; never pull-down) | PC0 |
 | DRS servo PWM | `DRS_PWM` | TIM3_CH1 | PA6 |
 | Debug UART TX / RX (ST-Link VCP) | `DEBUG_UART_TX` / `DEBUG_UART_RX` | USART2_TX / USART2_RX | PA2 / PA3 |
 
 The TCAN1044 STB pin is hardwired to GND (always normal mode). Do not assign an MCU pin to it.
 
 Load outputs (pump, fans, brake, buzzer, spare) and every DSEL pin: push-pull, no pull, low speed, initial level **Low**. Every DEN pin: same settings, initial level **High** (current sense enabled, DSEL on channel 0).
+
+BSPD fault input: GPIO pull = **No pull-up and no pull-down**. The board has a fixed external 100k pull-up to 3.3 V, so a disconnected BSPD cable reads high, which is a fault (fail-safe). Pick "Pull-up" only if the firmware is built with `BSPD_INTERNAL_PULLUP = 1`. Never pick "Pull-down": against the 100k pull-up it holds an unplugged input low, which reads as healthy.
 
 ## 3. System core
 

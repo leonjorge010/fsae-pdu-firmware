@@ -54,9 +54,13 @@ make EXTRA_DEFS="-DDEBUG_UART_ENABLE=0"
 
 With `DEBUG_UART_ENABLE = 1` (default) the firmware prints a status line twice a second on the ST-Link virtual COM port at 115200 8N1: control byte, CAN timeout, LV voltage and fault, BSPD, every output, CAN bus-off, and each BTS channel's IS voltage, load current, and fault flag. Output goes through a ring buffer drained by the UART interrupt; if the buffer is full the text is dropped, so nothing ever waits on serial and the board runs the same with or without a terminal attached. A 1 s independent watchdog is refreshed every main-loop pass and does not run while the debugger is halted.
 
+## BSPD input on the bench
+
+The BSPD fault input is fail-safe: active high, with a fixed external 100k pull-up to 3.3 V on the board and no internal pull (`BSPD_INTERNAL_PULLUP = 0`; never an internal pull-down). A disconnected BSPD cable reads as a fault, so the ECU goes to ERROR and the car will not drive. Firmware and board are the same on the bench and in the car. On the bench, fit the **BSPD dummy plug** on the BSPD connector; it ties the fault line to GND, so the debug line shows `bspd=0` and PDU_DATA byte 3 is 0. Pull the plug to test the fault path: `bspd=1`, byte 3 = 1, and the ECU goes to ERROR. Details are in the top-level README (behavior change 3) and `pdu_config.h`.
+
 ## How the build was checked
 
 - `make` with `arm-none-eabi-gcc` 13.2.1 against the pinned ST sources: links with no warnings except the intentional placeholder-pin warning. RAM 4112 B (2.79%), FLASH 19092 B (3.64%).
-- Also built with `-DBUZZER_PASSIVE_PWM=1` (same placeholder-pin warning). With `-DBOARD_PINS_CONFIRMED -Werror`: the default sources, passive PWM, and passive PWM together with debug UART off, an active-low BSPD input, and `-DBTS_U7_CH0_KILIS=5400`. The default build's only warning is the unconfirmed-pin warning in `board_pins.h`.
+- Also built with `-DBUZZER_PASSIVE_PWM=1` (same placeholder-pin warning). With `-DBOARD_PINS_CONFIRMED -Werror`: the default sources, passive PWM, and passive PWM together with debug UART off, the internal BSPD pull-up (`-DBSPD_INTERNAL_PULLUP=1`), and `-DBTS_U7_CH0_KILIS=5400`. The default build's only warning is the unconfirmed-pin warning in `board_pins.h`. `-DBSPD_FAULT_ACTIVE_HIGH=0` and `-DBSPD_INPUT_PULL=...` stop the build with an `#error`, as intended.
 - `make test` passes: protocol bytes, LV scaling and hysteresis, cooling stagger and the 500 ms fail-safe (DRS closed, buzzer off, brake held, cooling on, including across the 32-bit tick wrap), buzzer off at boot and following bit 1 (other bits do not sound it), forced off on timeout while the stored bit stays set, resumed when CAN returns with the bit set (including a second timeout and a frame exactly on the 500 ms deadline, across the tick wrap), and the BTS current conversion and 3.1 V fault threshold.
 - Not run on hardware yet: the board is not built, and the pins are placeholders.
