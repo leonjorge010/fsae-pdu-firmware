@@ -16,8 +16,8 @@ static pdu_logic_t pdu;
 static uint32_t last_data_tx_ms;
 static uint32_t last_debug_ms;
 
-/* Active high (pdu_config.h). An unplugged cable reads high = fault only
- * with a pull-up (the car's 100k or BSPD_INTERNAL_PULLUP); otherwise it floats. */
+/* Active high (pdu_config.h): the board's 100k pull-up makes an unplugged
+ * cable read high = fault. */
 static bool read_bspd_fault(void)
 {
     return HAL_GPIO_ReadPin(BSPD_FAULT_PORT, BSPD_FAULT_PIN) == GPIO_PIN_SET;

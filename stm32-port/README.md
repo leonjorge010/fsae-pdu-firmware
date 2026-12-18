@@ -54,12 +54,13 @@ make EXTRA_DEFS="-DDEBUG_UART_ENABLE=0"
 
 With `DEBUG_UART_ENABLE = 1` (default) the firmware prints a status line twice a second on the ST-Link virtual COM port at 115200 8N1: control byte, CAN timeout, LV voltage and fault, BSPD, every output, CAN bus-off, and each BTS channel's IS voltage, load current, and fault flag. Output goes through a ring buffer drained by the UART interrupt; if the buffer is full the text is dropped, so nothing ever waits on serial and the board runs the same with or without a terminal attached. A 1 s independent watchdog is refreshed every main-loop pass and does not run while the debugger is halted.
 
-## BSPD input: bench and car
+## BSPD input on the bench
 
-The BSPD fault input is active high with no internal pull (`BSPD_INTERNAL_PULLUP = 0`; never an internal pull-down). The board has a 100k pull-up-to-3.3 V footprint and no pull-down.
+The BSPD fault input is fail-safe: active high, with a 100k pull-up to 3.3 V fitted on every PDU board (bench and car) and no internal pull (`BSPD_INTERNAL_PULLUP = 0`). There is never a pull-down, external or internal. An unplugged BSPD cable reads high = fault, so the ECU goes to ERROR and the car will not drive.
 
-- **Bench: pull-up DNP.** The input floats when the BSPD cable is unplugged, like the original Arduino board. An unplugged cable or a long loose wire can read either level and may report a spurious BSPD fault (`bspd=1`, PDU_DATA byte 3 = 1, ECU goes to ERROR). Fit the **BSPD dummy plug** on the BSPD connector, which ties the fault line to GND (`bspd=0`, byte 3 = 0), or keep the BSPD cable connected.
-- **Car: 100k populated.** An unplugged BSPD cable reads high = fault, so the ECU goes to ERROR and the car will not drive (fail-safe). With the pull-up fitted, removing the dummy plug is a valid test of the fault path.
+- **Testing without a BSPD:** jumper the BSPD signal pin to a PDU GND pin (or fit a dummy mating plug with the signal shorted to GND). The debug line shows `bspd=0` and PDU_DATA byte 3 is 0 (healthy).
+- **Fault-path test:** remove the jumper. The debug line shows `bspd=1`, byte 3 = 1, and the ECU goes to ERROR.
+- Remove the jumper once the real BSPD is connected.
 
 Details are in the top-level README (behavior change 3) and `pdu_config.h`.
 
