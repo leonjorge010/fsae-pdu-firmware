@@ -17,7 +17,8 @@ enum {
 
 typedef struct {
     uint16_t is_mv[BTS_COUNT][2];    /* IS pin voltage per device/channel */
-    uint32_t load_ma[BTS_COUNT][2];  /* 0 until kILIS / R_IS are configured */
+    uint32_t load_ma[BTS_COUNT][2];  /* 0 while that channel is in fault */
+    bool     fault[BTS_COUNT][2];    /* V_IS > 3.1 V: not a current */
 } pdu_bts_sense_t;
 
 void pdu_sense_start(void);

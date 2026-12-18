@@ -33,7 +33,9 @@
 
 /* ---------------------------------------------------------------------------
  * Fail-safe: if no PDU_CONTROL frame arrives for this long, cooling is
- * forced on. Other outputs keep their last commanded state.
+ * forced on, DRS is forced to the closed pulse, and the buzzer is forced
+ * off. The brake light keeps its last command, because a hardware
+ * comparator can also turn it on. The next 0x541 resumes normal control.
  * ------------------------------------------------------------------------- */
 #define PDU_CONTROL_TIMEOUT_MS  500u
 
@@ -63,18 +65,40 @@
 
 /* ---------------------------------------------------------------------------
  * BTS current sense (IS pins). Read only; not sent on CAN.
- * Load current = V_IS / R_IS * kILIS. Leave kILIS at 0 until the values are
- * taken from the BTS7008-2EPA / BTS7200-2EPA datasheets and the IS resistor
- * from the schematic; with 0 only the IS voltage (mV) is reported.
+ * Each IS pin has BTS_IS_RSENSE_OHMS to GND.
+ *   I_load_mA = V_IS_mV * kILIS / BTS_IS_RSENSE_OHMS
+ * The per-channel kILIS values are the calibration factors. They default
+ * to the datasheet typicals and can be overridden one channel at a time.
+ * U7/U9 BTS7008-2EPA: 5450 typ, about 0.22 V/A, so 3.3 V is about 15 A.
+ * U8 BTS7200-2EPA: 670 typ, about 1.79 V/A, so 3.3 V is about 1.8 A.
+ * V_IS above BTS_IS_FAULT_MV is a channel fault (short, overcurrent, or
+ * overtemperature). The fault current drives IS past 3.3 V and a BAT54S
+ * clamps it, so that reading is not a load current.
+ * After a DEN or DSEL change, wait BTS_IS_SETTLE_US before sampling.
  * ------------------------------------------------------------------------- */
-#ifndef BTS_IS_RESISTOR_OHMS
-#define BTS_IS_RESISTOR_OHMS    0u      /* TODO: R_IS from the schematic */
+#define BTS_IS_RSENSE_OHMS      1200u
+#define BTS7008_KILIS_TYP       5450u
+#define BTS7200_KILIS_TYP       670u
+#define BTS_IS_FAULT_MV         3100u   /* strictly above 3.1 V */
+#define BTS_IS_SETTLE_US        100u    /* placeholder; confirm on the bench */
+
+#ifndef BTS_U7_CH0_KILIS
+#define BTS_U7_CH0_KILIS        BTS7008_KILIS_TYP  /* pump */
 #endif
-#ifndef BTS7008_KILIS
-#define BTS7008_KILIS           0u      /* TODO: typical kILIS from datasheet */
+#ifndef BTS_U7_CH1_KILIS
+#define BTS_U7_CH1_KILIS        BTS7008_KILIS_TYP  /* radiator fan */
 #endif
-#ifndef BTS7200_KILIS
-#define BTS7200_KILIS           0u      /* TODO: typical kILIS from datasheet */
+#ifndef BTS_U8_CH0_KILIS
+#define BTS_U8_CH0_KILIS        BTS7200_KILIS_TYP  /* brake light */
+#endif
+#ifndef BTS_U8_CH1_KILIS
+#define BTS_U8_CH1_KILIS        BTS7200_KILIS_TYP  /* buzzer */
+#endif
+#ifndef BTS_U9_CH0_KILIS
+#define BTS_U9_CH0_KILIS        BTS7008_KILIS_TYP  /* battery fan */
+#endif
+#ifndef BTS_U9_CH1_KILIS
+#define BTS_U9_CH1_KILIS        BTS7008_KILIS_TYP  /* spare */
 #endif
 
 /* ---------------------------------------------------------------------------

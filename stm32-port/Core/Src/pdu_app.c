@@ -60,10 +60,20 @@ static void debug_report(uint32_t now)
                  pdu.out.pump, pdu.out.rad_fan, pdu.out.bat_fan,
                  pdu.out.brake_light, pdu.out.buzzer, pdu.out.drs_open,
                  pdu_can_is_bus_off() ? "=BUS-OFF" : "=ok");
-    debug_printf("  IS mV U7[%u %u] U8[%u %u] U9[%u %u]\r\n",
-                 bts->is_mv[BTS_U7][0], bts->is_mv[BTS_U7][1],
-                 bts->is_mv[BTS_U8][0], bts->is_mv[BTS_U8][1],
-                 bts->is_mv[BTS_U9][0], bts->is_mv[BTS_U9][1]);
+    debug_printf("  IS mV/mA/flt U7[%u %lu %u][%u %lu %u]"
+                 " U8[%u %lu %u][%u %lu %u] U9[%u %lu %u][%u %lu %u]\r\n",
+                 bts->is_mv[BTS_U7][0], (unsigned long)bts->load_ma[BTS_U7][0],
+                 (unsigned)bts->fault[BTS_U7][0],
+                 bts->is_mv[BTS_U7][1], (unsigned long)bts->load_ma[BTS_U7][1],
+                 (unsigned)bts->fault[BTS_U7][1],
+                 bts->is_mv[BTS_U8][0], (unsigned long)bts->load_ma[BTS_U8][0],
+                 (unsigned)bts->fault[BTS_U8][0],
+                 bts->is_mv[BTS_U8][1], (unsigned long)bts->load_ma[BTS_U8][1],
+                 (unsigned)bts->fault[BTS_U8][1],
+                 bts->is_mv[BTS_U9][0], (unsigned long)bts->load_ma[BTS_U9][0],
+                 (unsigned)bts->fault[BTS_U9][0],
+                 bts->is_mv[BTS_U9][1], (unsigned long)bts->load_ma[BTS_U9][1],
+                 (unsigned)bts->fault[BTS_U9][1]);
 #else
     (void)now;
 #endif

@@ -19,16 +19,15 @@ Every pin is a **TODO placeholder** until the schematic is finished. Use the pin
 | SWD (ST-Link, STDC14) | - | SYS > Debug: Serial Wire | PA13 / PA14 |
 | 8 MHz HSE crystal | - | RCC > HSE: Crystal/Ceramic Resonator | PF0 / PF1 |
 | FDCAN1 RX / TX | `CAN_RX` / `CAN_TX` | FDCAN1_RX / FDCAN1_TX | PD0 / PD1 |
-| TCAN1044 STB | `CAN_STB` | GPIO_Output, low | PC8 |
 | U7 IN0 water pump | `PUMP` | GPIO_Output, low | PB0 |
 | U7 IN1 radiator fan | `RAD_FAN` | GPIO_Output, low | PB1 |
 | U8 IN0 brake light | `BRAKE_LIGHT` | GPIO_Output, low | PB11 |
 | U8 IN1 buzzer | `BUZZER` | GPIO_Output, low (TIM14_CH1 if passive buzzer) | PA7 |
 | U9 IN0 battery fan | `BAT_FAN` | GPIO_Output, low | PB14 |
 | U9 IN1 spare | `SPARE_OUT` | GPIO_Output, low | PC6 |
-| U7 DEN / DSEL | `U7_DEN` / `U7_DSEL` | GPIO_Output, low | PB2 / PB10 |
-| U8 DEN / DSEL | `U8_DEN` / `U8_DSEL` | GPIO_Output, low | PB12 / PB13 |
-| U9 DEN / DSEL | `U9_DEN` / `U9_DSEL` | GPIO_Output, low | PC7 / PC9 |
+| U7 DEN / DSEL | `U7_DEN` / `U7_DSEL` | GPIO_Output, DEN high, DSEL low | PB2 / PB10 |
+| U8 DEN / DSEL | `U8_DEN` / `U8_DSEL` | GPIO_Output, DEN high, DSEL low | PB12 / PB13 |
+| U9 DEN / DSEL | `U9_DEN` / `U9_DSEL` | GPIO_Output, DEN high, DSEL low | PC7 / PC9 |
 | LV divider | `LV_SENSE` | ADC1_IN0 | PA0 |
 | U7 IS | `U7_IS` | ADC1_IN1 | PA1 |
 | U8 IS | `U8_IS` | ADC1_IN4 | PA4 |
@@ -37,7 +36,9 @@ Every pin is a **TODO placeholder** until the schematic is finished. Use the pin
 | DRS servo PWM | `DRS_PWM` | TIM3_CH1 | PA6 |
 | Debug UART TX / RX (ST-Link VCP) | `DEBUG_UART_TX` / `DEBUG_UART_RX` | USART2_TX / USART2_RX | PA2 / PA3 |
 
-All GPIO outputs: push-pull, no pull, low speed, initial level **Low**.
+The TCAN1044 STB pin is hardwired to GND (always normal mode). Do not assign an MCU pin to it.
+
+Load outputs (pump, fans, brake, buzzer, spare) and every DSEL pin: push-pull, no pull, low speed, initial level **Low**. Every DEN pin: same settings, initial level **High** (current sense enabled, DSEL on channel 0).
 
 ## 3. System core
 
@@ -104,6 +105,8 @@ Rank order matters: `pdu_sense.c` expects LV first, then U7, U8, U9.
 **TIM14** (only with `BUZZER_PASSIVE_PWM = 1`): Channel 1 = PWM Generation CH1 on the buzzer pin, prescaler 63, period `1000000 / BUZZER_PWM_FREQ_HZ - 1` (499 for 2 kHz), auto-reload preload Enable, PWM mode 1, pulse 0.
 
 **USART2** (debug output to the ST-Link VCP): Asynchronous, 115200 baud, 8 bits, no parity, 1 stop bit, no flow control. NVIC: enable "USART2 + LPUART2 global interrupt", priority 3.
+
+**IWDG:** leave it off in CubeMX. `main.c` starts it (prescaler /32, reload 999, about 1 s at the 32 kHz LSI, window disabled), refreshes it every loop, and freezes it while the debugger is halted. A second CubeMX init would fight that.
 
 ## 6. Project manager
 

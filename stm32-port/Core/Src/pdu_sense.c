@@ -7,12 +7,15 @@
  * results are collected across main-loop passes without blocking.
  *
  * Each BTS has one IS pin shared by its two channels; DSEL picks the
- * channel. DSEL flips after every sequence, so each channel is read every
- * second sequence and IS has a whole period to settle after the switch.
+ * channel. DSEL flips after every sequence. A conversion does not start
+ * until BTS_IS_SETTLE_US has passed since the last DEN or DSEL change.
+ * The sample period is much longer than that settle time, so the wait
+ * only holds the first sample and a back-to-back restart.
  */
 #include "pdu_sense.h"
 
 #include "main.h"
+#include "pdu_logic.h"
 
 #define SEQ_LEN 4u
 
@@ -29,34 +32,84 @@ static uint8_t  lv_hist_pos;
 static uint8_t         dsel_channel;
 static pdu_bts_sense_t bts;
 
-#if BTS_IS_RESISTOR_OHMS != 0
-static const uint32_t bts_kilis[BTS_COUNT] = {
-    BTS7008_KILIS, BTS7200_KILIS, BTS7008_KILIS,
+static const uint32_t bts_kilis[BTS_COUNT][2] = {
+    { BTS_U7_CH0_KILIS, BTS_U7_CH1_KILIS },
+    { BTS_U8_CH0_KILIS, BTS_U8_CH1_KILIS },
+    { BTS_U9_CH0_KILIS, BTS_U9_CH1_KILIS },
 };
-#endif
+
+/* Time of the last DEN or DSEL edge, for the non-blocking settle wait.
+ * SysTick counts down once per millisecond at SystemCoreClock. */
+static uint32_t settle_ms;
+static uint32_t settle_val;
+static bool     settle_pending;
+
+static void mark_settle(void)
+{
+    settle_ms = HAL_GetTick();
+    settle_val = SysTick->VAL;
+    settle_pending = true;
+}
+
+static bool settle_done(uint32_t now_ms)
+{
+    uint32_t elapsed_ms;
+    uint32_t val;
+    uint32_t load;
+    uint32_t cycles;
+    uint32_t per_us;
+
+    if (!settle_pending) {
+        return true;
+    }
+    elapsed_ms = now_ms - settle_ms;
+    val = SysTick->VAL;
+    if (HAL_GetTick() != now_ms) {
+        /* The millisecond rolled over while we were reading. */
+        elapsed_ms = HAL_GetTick() - settle_ms;
+        val = SysTick->VAL;
+    }
+    /* Two milliseconds is far past a 100 us settle, and it avoids a
+     * wrong answer if the counter wrapped more than once. */
+    if (elapsed_ms >= 2u) {
+        settle_pending = false;
+        return true;
+    }
+    load = SysTick->LOAD + 1u;
+    if (elapsed_ms == 0u) {
+        cycles = (settle_val >= val) ? (settle_val - val) : 0u;
+    } else {
+        cycles = settle_val + elapsed_ms * load - val;
+    }
+    per_us = SystemCoreClock / 1000000u;
+    if (per_us == 0u) {
+        per_us = 1u;
+    }
+    if (cycles >= BTS_IS_SETTLE_US * per_us) {
+        settle_pending = false;
+        return true;
+    }
+    return false;
+}
 
 static void set_dsel(uint8_t channel)
 {
-#if BOARD_HAS_BTS_DIAG_CTRL
     const GPIO_PinState level = channel ? GPIO_PIN_SET : GPIO_PIN_RESET;
     HAL_GPIO_WritePin(U7_DSEL_PORT, U7_DSEL_PIN, level);
     HAL_GPIO_WritePin(U8_DSEL_PORT, U8_DSEL_PIN, level);
     HAL_GPIO_WritePin(U9_DSEL_PORT, U9_DSEL_PIN, level);
-#else
-    (void)channel;
-#endif
 }
 
 void pdu_sense_start(void)
 {
-#if BOARD_HAS_BTS_DIAG_CTRL
-    /* Enable the IS outputs of all three BTS devices. */
+    /* DEN on, DSEL on channel 0. GPIO init already did this; set it again
+     * so the settle timer starts from a known edge. */
     HAL_GPIO_WritePin(U7_DEN_PORT, U7_DEN_PIN, GPIO_PIN_SET);
     HAL_GPIO_WritePin(U8_DEN_PORT, U8_DEN_PIN, GPIO_PIN_SET);
     HAL_GPIO_WritePin(U9_DEN_PORT, U9_DEN_PIN, GPIO_PIN_SET);
-#endif
     dsel_channel = 0;
     set_dsel(dsel_channel);
+    mark_settle();
     last_start_ms = HAL_GetTick() - SENSE_PERIOD_MS;
 }
 
@@ -69,17 +122,14 @@ static void store_bts(void)
 {
     for (uint32_t dev = 0; dev < BTS_COUNT; dev++) {
         const uint16_t mv = raw_to_mv(seq_raw[1u + dev]);
+        const pdu_bts_is_t reading = pdu_bts_from_mv(mv, bts_kilis[dev][dsel_channel]);
         bts.is_mv[dev][dsel_channel] = mv;
-#if BTS_IS_RESISTOR_OHMS != 0
-        /* I_load = V_IS / R_IS * kILIS, in mA */
-        bts.load_ma[dev][dsel_channel] =
-            (uint32_t)(((uint64_t)mv * bts_kilis[dev]) / BTS_IS_RESISTOR_OHMS);
-#endif
+        bts.load_ma[dev][dsel_channel] = reading.load_ma;
+        bts.fault[dev][dsel_channel] = reading.fault;
     }
-#if BOARD_HAS_BTS_DIAG_CTRL
     dsel_channel ^= 1u;
     set_dsel(dsel_channel);
-#endif
+    mark_settle();
 }
 
 static void store_lv(void)
@@ -94,6 +144,9 @@ static void store_lv(void)
 bool pdu_sense_poll(uint32_t now_ms)
 {
     if (!converting) {
+        if (!settle_done(now_ms)) {
+            return false;
+        }
         if ((uint32_t)(now_ms - last_start_ms) >= SENSE_PERIOD_MS) {
             last_start_ms = now_ms;
             seq_index = 0;

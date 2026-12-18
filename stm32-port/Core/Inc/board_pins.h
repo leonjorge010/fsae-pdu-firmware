@@ -27,13 +27,8 @@
 #define CAN_TX_PIN              GPIO_PIN_1
 #define CAN_GPIO_AF             GPIO_AF3_FDCAN1
 
-/* TCAN1044 STB pin: low = normal mode, high = standby.
- * Set to 0 if STB is tied to GND on the board. */
-#ifndef BOARD_HAS_CAN_STB
-#define BOARD_HAS_CAN_STB       1            /* TODO: confirm STB is MCU-driven */
-#endif
-#define CAN_STB_PORT            GPIOC        /* TODO: final pin (placeholder PC8) */
-#define CAN_STB_PIN             GPIO_PIN_8
+/* TCAN1044 STB is hardwired to GND on this board, so the transceiver is
+ * always in normal mode. There is no MCU STB pin. */
 
 /* ---------------------------------------------------------------------------
  * Smart high-side switches (Infineon BTS, logic-level IN pins, active high)
@@ -64,12 +59,10 @@
 #define BUZZER_TIM_AF           GPIO_AF4_TIM14
 #define BUZZER_TIM_CLK_ENABLE() __HAL_RCC_TIM14_CLK_ENABLE()
 
-/* BTS diagnosis pins. DEN enables the IS current-sense output, DSEL picks
- * which of the two channels IS reports. Set to 0 if DEN/DSEL are hardwired;
- * then only the channel DSEL is tied to can be read. */
-#ifndef BOARD_HAS_BTS_DIAG_CTRL
-#define BOARD_HAS_BTS_DIAG_CTRL 1            /* TODO: confirm DEN/DSEL are MCU-driven */
-#endif
+/* BTS diagnosis pins. These are MCU-driven GPIO outputs. Pin numbers are
+ * still TODO placeholders. DEN enables the IS current output (driven high
+ * at boot so current sense is on). DSEL picks the channel (driven low at
+ * boot, channel 0). */
 #define U7_DEN_PORT             GPIOB        /* TODO: final pin (placeholder PB2) */
 #define U7_DEN_PIN              GPIO_PIN_2
 #define U7_DSEL_PORT            GPIOB        /* TODO: final pin (placeholder PB10) */

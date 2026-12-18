@@ -52,11 +52,11 @@ make EXTRA_DEFS="-DDEBUG_UART_ENABLE=0"
 
 ## Debug output
 
-With `DEBUG_UART_ENABLE = 1` (default) the firmware prints a status line twice a second on the ST-Link virtual COM port at 115200 8N1: control byte, CAN timeout, LV voltage and fault, BSPD, every output, CAN bus-off, and the BTS IS voltages. Output goes through a ring buffer drained by the UART interrupt; if the buffer is full the text is dropped, so nothing ever waits on serial and the board runs the same with or without a terminal attached.
+With `DEBUG_UART_ENABLE = 1` (default) the firmware prints a status line twice a second on the ST-Link virtual COM port at 115200 8N1: control byte, CAN timeout, LV voltage and fault, BSPD, every output, CAN bus-off, and each BTS channel's IS voltage, load current, and fault flag. Output goes through a ring buffer drained by the UART interrupt; if the buffer is full the text is dropped, so nothing ever waits on serial and the board runs the same with or without a terminal attached. A 1 s independent watchdog is refreshed every main-loop pass and does not run while the debugger is halted.
 
 ## How the build was checked
 
-- `make` with `arm-none-eabi-gcc` 13.2.1 against the pinned ST sources: links with no warnings except the intentional placeholder-pin warning (about 18 KB flash, 4 KB RAM).
-- The application sources were also built with `-Werror` in five configurations: default, passive buzzer PWM, debug UART off, hardwired DEN/DSEL and STB with an active-low BSPD input, and confirmed pins with current-sense scaling set.
-- `make test` passes: protocol bytes, LV scaling and hysteresis, cooling stagger and 500 ms fail-safe (also across the 32-bit tick wrap), buzzer one-shot, brake and DRS.
+- `make` with `arm-none-eabi-gcc` 13.2.1 against the pinned ST sources: links with no warnings except the intentional placeholder-pin warning. RAM 4120 B (2.79%), FLASH 19228 B (3.67%).
+- The same sources were also built with passive buzzer PWM, debug UART off, an active-low BSPD input, and `-DBOARD_PINS_CONFIRMED -DBTS_U7_CH0_KILIS=5400 -Werror`. The default build's only warning is the unconfirmed-pin warning in `board_pins.h`.
+- `make test` passes: protocol bytes, LV scaling and hysteresis, cooling stagger and the 500 ms fail-safe (DRS closed, buzzer off, brake held, cooling on, including across the 32-bit tick wrap), buzzer one-shot and re-arm, and the BTS current conversion and 3.1 V fault threshold.
 - Not run on hardware yet: the board is not built, and the pins are placeholders.

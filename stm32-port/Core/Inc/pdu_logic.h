@@ -51,7 +51,10 @@ void pdu_logic_set_lv_raw(pdu_logic_t *s, uint16_t raw);
 
 void pdu_logic_set_bspd(pdu_logic_t *s, bool fault);
 
-/* Recompute s->out from the latest inputs. Call every main-loop pass. */
+/* Recompute s->out from the latest inputs. Call every main-loop pass.
+ * If no 0x541 has arrived for PDU_CONTROL_TIMEOUT_MS, cooling is forced
+ * on, DRS is forced closed, and the buzzer output is forced off. The
+ * brake light is left on its last command. */
 void pdu_logic_step(pdu_logic_t *s, uint32_t now_ms);
 
 bool pdu_logic_control_timed_out(const pdu_logic_t *s, uint32_t now_ms);
@@ -64,5 +67,14 @@ uint16_t pdu_lv_raw_to_cv(uint16_t raw);
 
 /* Servo pulse width in us for the DRS state, clamped to the safe range. */
 uint16_t pdu_drs_pulse_us(bool open);
+
+/* One BTS IS reading. fault means V_IS is above BTS_IS_FAULT_MV, in which
+ * case load_ma is 0 and must not be treated as a current. Not sent on CAN. */
+typedef struct {
+    bool fault;
+    uint32_t load_ma;
+} pdu_bts_is_t;
+
+pdu_bts_is_t pdu_bts_from_mv(uint16_t is_mv, uint32_t kilis);
 
 #endif /* PDU_LOGIC_H */

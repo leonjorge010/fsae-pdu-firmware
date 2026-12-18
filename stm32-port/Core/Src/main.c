@@ -128,10 +128,10 @@ static void SystemClock_Config(void)
     }
 }
 
-static void gpio_output(GPIO_TypeDef *port, uint16_t pin)
+static void gpio_output(GPIO_TypeDef *port, uint16_t pin, GPIO_PinState level)
 {
     GPIO_InitTypeDef init = {0};
-    HAL_GPIO_WritePin(port, pin, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(port, pin, level);
     init.Pin = pin;
     init.Mode = GPIO_MODE_OUTPUT_PP;
     init.Pull = GPIO_NOPULL;
@@ -149,29 +149,24 @@ static void MX_GPIO_Init(void)
     __HAL_RCC_GPIOD_CLK_ENABLE();
     __HAL_RCC_GPIOF_CLK_ENABLE();
 
-    /* All BTS IN pins start low (outputs off). */
-    gpio_output(PUMP_PORT, PUMP_PIN);
-    gpio_output(RAD_FAN_PORT, RAD_FAN_PIN);
-    gpio_output(BRAKE_LIGHT_PORT, BRAKE_LIGHT_PIN);
-    gpio_output(BAT_FAN_PORT, BAT_FAN_PIN);
-    gpio_output(SPARE_OUT_PORT, SPARE_OUT_PIN);
+    /* All BTS IN pins start low (loads off). TCAN1044 STB is hardwired
+     * to GND, so there is no STB GPIO. */
+    gpio_output(PUMP_PORT, PUMP_PIN, GPIO_PIN_RESET);
+    gpio_output(RAD_FAN_PORT, RAD_FAN_PIN, GPIO_PIN_RESET);
+    gpio_output(BRAKE_LIGHT_PORT, BRAKE_LIGHT_PIN, GPIO_PIN_RESET);
+    gpio_output(BAT_FAN_PORT, BAT_FAN_PIN, GPIO_PIN_RESET);
+    gpio_output(SPARE_OUT_PORT, SPARE_OUT_PIN, GPIO_PIN_RESET);
 #if !BUZZER_PASSIVE_PWM
-    gpio_output(BUZZER_PORT, BUZZER_PIN);
+    gpio_output(BUZZER_PORT, BUZZER_PIN, GPIO_PIN_RESET);
 #endif
 
-#if BOARD_HAS_BTS_DIAG_CTRL
-    gpio_output(U7_DEN_PORT, U7_DEN_PIN);
-    gpio_output(U7_DSEL_PORT, U7_DSEL_PIN);
-    gpio_output(U8_DEN_PORT, U8_DEN_PIN);
-    gpio_output(U8_DSEL_PORT, U8_DSEL_PIN);
-    gpio_output(U9_DEN_PORT, U9_DEN_PIN);
-    gpio_output(U9_DSEL_PORT, U9_DSEL_PIN);
-#endif
-
-#if BOARD_HAS_CAN_STB
-    /* STB low = TCAN1044 normal mode. */
-    gpio_output(CAN_STB_PORT, CAN_STB_PIN);
-#endif
+    /* DEN on (current sense enabled), DSEL selects channel 0. */
+    gpio_output(U7_DEN_PORT, U7_DEN_PIN, GPIO_PIN_SET);
+    gpio_output(U7_DSEL_PORT, U7_DSEL_PIN, GPIO_PIN_RESET);
+    gpio_output(U8_DEN_PORT, U8_DEN_PIN, GPIO_PIN_SET);
+    gpio_output(U8_DSEL_PORT, U8_DSEL_PIN, GPIO_PIN_RESET);
+    gpio_output(U9_DEN_PORT, U9_DEN_PIN, GPIO_PIN_SET);
+    gpio_output(U9_DSEL_PORT, U9_DSEL_PIN, GPIO_PIN_RESET);
 
     init.Pin = BSPD_FAULT_PIN;
     init.Mode = GPIO_MODE_INPUT;

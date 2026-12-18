@@ -216,6 +216,112 @@ static void test_buzzer(void)
     CHECK(!s.out.buzzer);                           /* still held: stays silent */
 }
 
+static void test_bts_current(void)
+{
+    pdu_bts_is_t r;
+
+    CHECK(BTS_IS_RSENSE_OHMS == 1200u);
+    CHECK(BTS_IS_FAULT_MV == 3100u);
+    CHECK(BTS_IS_SETTLE_US == 100u);
+    CHECK(BTS_U7_CH0_KILIS == 5450u && BTS_U7_CH1_KILIS == 5450u);
+    CHECK(BTS_U9_CH0_KILIS == 5450u && BTS_U9_CH1_KILIS == 5450u);
+    CHECK(BTS_U8_CH0_KILIS == 670u && BTS_U8_CH1_KILIS == 670u);
+
+    r = pdu_bts_from_mv(0, BTS7008_KILIS_TYP);
+    CHECK(!r.fault && r.load_ma == 0u);
+
+    /* 1.2 V * 5450 / 1200 ohm = 5.450 A */
+    r = pdu_bts_from_mv(1200, BTS7008_KILIS_TYP);
+    CHECK(!r.fault && r.load_ma == 5450u);
+
+    /* 1.2 V * 670 / 1200 ohm = 0.670 A */
+    r = pdu_bts_from_mv(1200, BTS7200_KILIS_TYP);
+    CHECK(!r.fault && r.load_ma == 670u);
+
+    /* 3.100 V is not over the threshold: 3100 * 5450 / 1200 = 14079 mA */
+    r = pdu_bts_from_mv(3100, BTS7008_KILIS_TYP);
+    CHECK(!r.fault && r.load_ma == 14079u);
+
+    r = pdu_bts_from_mv(3101, BTS7008_KILIS_TYP);
+    CHECK(r.fault && r.load_ma == 0u);
+
+    r = pdu_bts_from_mv(3300, BTS7200_KILIS_TYP);
+    CHECK(r.fault && r.load_ma == 0u);
+
+    /* Per-channel factor is what the conversion uses. */
+    r = pdu_bts_from_mv(1200, BTS_U8_CH0_KILIS);
+    CHECK(!r.fault && r.load_ma == 670u);
+}
+
+static void test_timeout_drs_buzzer_brake(uint32_t t0)
+{
+    pdu_logic_t s;
+    const uint32_t back = t0 + PDU_CONTROL_TIMEOUT_MS + 50u;
+
+    pdu_logic_init(&s, t0);
+    control(&s, CTRL_BIT_BRAKE_LIGHT | CTRL_BIT_BUZZER | CTRL_BIT_DRS, t0);
+    pdu_logic_step(&s, t0);
+    CHECK(s.out.brake_light && s.out.buzzer && s.out.drs_open && !s.out.pump);
+    CHECK(pdu_drs_pulse_us(s.out.drs_open) == DRS_PULSE_OPEN_US);
+
+    pdu_logic_step(&s, t0 + PDU_CONTROL_TIMEOUT_MS - 1u);
+    CHECK(s.out.brake_light && s.out.buzzer && s.out.drs_open && !s.out.pump);
+
+    pdu_logic_step(&s, t0 + PDU_CONTROL_TIMEOUT_MS);
+    CHECK(s.out.brake_light);                       /* last command kept */
+    CHECK(!s.out.buzzer);                           /* forced off */
+    CHECK(!s.out.drs_open);                         /* forced closed */
+    CHECK(pdu_drs_pulse_us(s.out.drs_open) == DRS_PULSE_CLOSED_US);
+    CHECK(s.out.pump && !s.out.rad_fan);            /* cooling starts, staggered */
+
+    /* ECU returns inside the original 2 s one-shot: the sound resumes,
+     * DRS follows the bit, cooling follows the bit (off). */
+    control(&s, CTRL_BIT_BRAKE_LIGHT | CTRL_BIT_BUZZER | CTRL_BIT_DRS, back);
+    pdu_logic_step(&s, back);
+    CHECK(s.out.brake_light && s.out.buzzer && s.out.drs_open);
+    CHECK(!s.out.pump && !s.out.rad_fan && !s.out.bat_fan);
+}
+
+static void test_timeout_brake_off_and_buzzer_rearm(uint32_t t0)
+{
+    pdu_logic_t s;
+    uint8_t frame[8];
+
+    pdu_logic_init(&s, t0);
+    control(&s, 0, t0);
+    pdu_logic_step(&s, t0);
+    pdu_logic_step(&s, t0 + PDU_CONTROL_TIMEOUT_MS);
+    CHECK(!s.out.brake_light);                      /* off stays off */
+    CHECK(!s.out.buzzer && !s.out.drs_open);
+    CHECK(s.out.pump);
+
+    /* One-shot that expires during the timeout does not restart just
+     * because the held bit is still set when the ECU returns. */
+    pdu_logic_init(&s, t0);
+    control(&s, CTRL_BIT_BUZZER, t0);
+    pdu_logic_step(&s, t0);
+    CHECK(s.out.buzzer);
+    pdu_logic_step(&s, t0 + PDU_CONTROL_TIMEOUT_MS);
+    CHECK(!s.out.buzzer);
+    pdu_logic_step(&s, t0 + BUZZER_ON_TIME_MS);
+    CHECK(!s.out.buzzer);
+    control(&s, CTRL_BIT_BUZZER, t0 + BUZZER_ON_TIME_MS + 10u);
+    pdu_logic_step(&s, t0 + BUZZER_ON_TIME_MS + 10u);
+    CHECK(!s.out.buzzer);
+    control(&s, 0, t0 + BUZZER_ON_TIME_MS + 20u);
+    pdu_logic_step(&s, t0 + BUZZER_ON_TIME_MS + 20u);
+    control(&s, CTRL_BIT_BUZZER, t0 + BUZZER_ON_TIME_MS + 30u);
+    pdu_logic_step(&s, t0 + BUZZER_ON_TIME_MS + 30u);
+    CHECK(s.out.buzzer);
+
+    /* Current-sense results are not part of PDU_DATA. */
+    pdu_logic_set_lv_raw(&s, raw_for_cv(1250));
+    pdu_logic_set_bspd(&s, false);
+    memset(frame, 0xFF, sizeof(frame));
+    pdu_logic_pack_data(&s, frame);
+    CHECK(frame[4] == 0 && frame[5] == 0 && frame[6] == 0 && frame[7] == 0);
+}
+
 int main(void)
 {
     test_lv_conversion();
@@ -228,6 +334,11 @@ int main(void)
     test_cooling_failsafe(0);
     test_cooling_failsafe(0xFFFFFF00u);             /* across the 32-bit tick wrap */
     test_buzzer();
+    test_bts_current();
+    test_timeout_drs_buzzer_brake(0);
+    test_timeout_drs_buzzer_brake(0xFFFFFF00u);
+    test_timeout_brake_off_and_buzzer_rearm(0);
+    test_timeout_brake_off_and_buzzer_rearm(0xFFFFF800u);
 
     if (failures != 0) {
         printf("%d check(s) failed\n", failures);

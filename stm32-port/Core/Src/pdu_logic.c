@@ -93,7 +93,7 @@ static void step_cooling(pdu_logic_t *s, uint32_t now_ms)
     s->out.bat_fan = s->cooling_stage >= 3u;
 }
 
-static void step_buzzer(pdu_logic_t *s, uint32_t now_ms)
+static void step_buzzer(pdu_logic_t *s, uint32_t now_ms, bool timed_out)
 {
     const bool requested = (s->control[0] & CTRL_BIT_BUZZER) != 0u;
 
@@ -102,29 +102,51 @@ static void step_buzzer(pdu_logic_t *s, uint32_t now_ms)
         s->buzzer_on = false;
     }
 
-    /* Re-arm only while silent, so toggling the bit during the sound cannot
-     * stretch it past the 3 s rules limit. */
-    if (!requested && !s->buzzer_on) {
-        s->buzzer_armed = true;
+    /* A CAN timeout is not the bit clearing, so it must not re-arm or
+     * start a new sound. The 2 s timer still runs, so the sound cannot
+     * stretch past the limit if the ECU returns mid-buzz. */
+    if (!timed_out) {
+        if (!requested && !s->buzzer_on) {
+            s->buzzer_armed = true;
+        }
+        if (requested && s->buzzer_armed && !s->buzzer_on) {
+            s->buzzer_on = true;
+            s->buzzer_armed = false;
+            s->buzzer_start_ms = now_ms;
+        }
     }
 
-    if (requested && s->buzzer_armed && !s->buzzer_on) {
-        s->buzzer_on = true;
-        s->buzzer_armed = false;
-        s->buzzer_start_ms = now_ms;
-    }
-
-    s->out.buzzer = s->buzzer_on;
+    s->out.buzzer = s->buzzer_on && !timed_out;
 }
 
 void pdu_logic_step(pdu_logic_t *s, uint32_t now_ms)
 {
+    const bool timed_out = pdu_logic_control_timed_out(s, now_ms);
+
     /* The brake light can also be switched on by the hardware brake-pressure
-     * comparator, independent of this bit and of the MCU. */
+     * comparator, independent of this bit and of the MCU. A CAN timeout
+     * leaves the last command alone. */
     s->out.brake_light = (s->control[0] & CTRL_BIT_BRAKE_LIGHT) != 0u;
-    s->out.drs_open    = (s->control[0] & CTRL_BIT_DRS) != 0u;
+    /* Timeout closes the flap (closed PWM). The next 0x541 follows the bit. */
+    s->out.drs_open = !timed_out && (s->control[0] & CTRL_BIT_DRS) != 0u;
     step_cooling(s, now_ms);
-    step_buzzer(s, now_ms);
+    step_buzzer(s, now_ms, timed_out);
+}
+
+pdu_bts_is_t pdu_bts_from_mv(uint16_t is_mv, uint32_t kilis)
+{
+    pdu_bts_is_t reading;
+
+    if (is_mv > BTS_IS_FAULT_MV) {
+        reading.fault = true;
+        reading.load_ma = 0u;
+        return reading;
+    }
+    reading.fault = false;
+    /* I_mA = V_mV * kILIS / R, rounded to nearest. */
+    reading.load_ma = (uint32_t)(((uint64_t)is_mv * kilis + (BTS_IS_RSENSE_OHMS / 2u)) /
+                                 BTS_IS_RSENSE_OHMS);
+    return reading;
 }
 
 void pdu_logic_pack_data(const pdu_logic_t *s, uint8_t out[8])
@@ -135,8 +157,8 @@ void pdu_logic_pack_data(const pdu_logic_t *s, uint8_t out[8])
      * and healthy. The first sample lands well before the first 10 Hz frame. */
     out[2] = (!s->lv_valid || s->lv_fault) ? 0x01u : 0x00u;
     out[3] = s->bspd_fault ? 0x01u : 0x00u;
-    /* TODO: bytes 4-7 could carry BTS IS current readings, but that needs a
-     * matching ECU change. Keep them zero so the protocol stays unchanged. */
+    /* BTS current and IS faults stay off the bus. Bytes 4-7 are zero so
+     * PDU_DATA stays byte-identical to the original Arduino frame. */
     out[4] = 0x00u;
     out[5] = 0x00u;
     out[6] = 0x00u;
