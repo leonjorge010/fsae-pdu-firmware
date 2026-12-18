@@ -56,7 +56,7 @@ With `DEBUG_UART_ENABLE = 1` (default) the firmware prints a status line twice a
 
 ## How the build was checked
 
-- `make` with `arm-none-eabi-gcc` 13.2.1 against the pinned ST sources: links with no warnings except the intentional placeholder-pin warning. RAM 4120 B (2.79%), FLASH 19228 B (3.67%).
+- `make` with `arm-none-eabi-gcc` 13.2.1 against the pinned ST sources: links with no warnings except the intentional placeholder-pin warning. RAM 4112 B (2.79%), FLASH 19092 B (3.64%).
 - The same sources were also built with passive buzzer PWM, debug UART off, an active-low BSPD input, and `-DBOARD_PINS_CONFIRMED -DBTS_U7_CH0_KILIS=5400 -Werror`. The default build's only warning is the unconfirmed-pin warning in `board_pins.h`.
-- `make test` passes: protocol bytes, LV scaling and hysteresis, cooling stagger and the 500 ms fail-safe (DRS closed, buzzer off, brake held, cooling on, including across the 32-bit tick wrap), buzzer one-shot and re-arm, and the BTS current conversion and 3.1 V fault threshold.
+- `make test` passes: protocol bytes, LV scaling and hysteresis, cooling stagger and the 500 ms fail-safe (DRS closed, buzzer off, brake held, cooling on, including across the 32-bit tick wrap), buzzer following bit 1 and forced off on timeout (including across the tick wrap), and the BTS current conversion and 3.1 V fault threshold.
 - Not run on hardware yet: the board is not built, and the pins are placeholders.
