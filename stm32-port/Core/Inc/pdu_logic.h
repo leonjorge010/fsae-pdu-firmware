@@ -1,0 +1,68 @@
+/*
+ * pdu_logic.h - hardware-independent PDU behavior.
+ *
+ * Everything here is plain C with no HAL calls, so it can be unit-tested on
+ * a PC (see tests/). All times are HAL_GetTick() milliseconds and every
+ * interval check is written as (now - last >= interval), which stays
+ * correct when the 32-bit tick counter wraps.
+ */
+#ifndef PDU_LOGIC_H
+#define PDU_LOGIC_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef struct {
+    bool pump;          /* U7 IN0 */
+    bool rad_fan;       /* U7 IN1 */
+    bool brake_light;   /* U8 IN0 */
+    bool buzzer;        /* U8 IN1 */
+    bool bat_fan;       /* U9 IN0 */
+    bool drs_open;      /* DRS servo: open / closed pulse */
+} pdu_outputs_t;
+
+typedef struct {
+    uint8_t  control[8];        /* last PDU_CONTROL payload */
+    uint32_t last_control_ms;   /* time of the last PDU_CONTROL frame */
+
+    uint8_t  cooling_stage;     /* 0 = off, 1 = pump, 2 = +radiator, 3 = +battery fan */
+    uint32_t cooling_stage_ms;
+
+    bool     buzzer_armed;
+    bool     buzzer_on;
+    uint32_t buzzer_start_ms;
+
+    bool     lv_valid;
+    uint16_t lv_cv;             /* LV voltage in centivolts */
+    bool     lv_fault;
+    bool     bspd_fault;
+
+    pdu_outputs_t out;
+} pdu_logic_t;
+
+void pdu_logic_init(pdu_logic_t *s, uint32_t now_ms);
+
+/* Store a received PDU_CONTROL (0x541) payload. Bytes past len read as 0. */
+void pdu_logic_on_control(pdu_logic_t *s, const uint8_t *data, uint8_t len,
+                          uint32_t now_ms);
+
+/* Feed an averaged 12-bit ADC reading of the LV divider. */
+void pdu_logic_set_lv_raw(pdu_logic_t *s, uint16_t raw);
+
+void pdu_logic_set_bspd(pdu_logic_t *s, bool fault);
+
+/* Recompute s->out from the latest inputs. Call every main-loop pass. */
+void pdu_logic_step(pdu_logic_t *s, uint32_t now_ms);
+
+bool pdu_logic_control_timed_out(const pdu_logic_t *s, uint32_t now_ms);
+
+/* Build the PDU_DATA (0x540) payload. */
+void pdu_logic_pack_data(const pdu_logic_t *s, uint8_t out[8]);
+
+/* raw / 4095 * 3.3 V * 6, in centivolts, rounded to nearest. */
+uint16_t pdu_lv_raw_to_cv(uint16_t raw);
+
+/* Servo pulse width in us for the DRS state, clamped to the safe range. */
+uint16_t pdu_drs_pulse_us(bool open);
+
+#endif /* PDU_LOGIC_H */
