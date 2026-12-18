@@ -28,10 +28,6 @@ typedef struct {
     uint8_t  cooling_stage;     /* 0 = off, 1 = pump, 2 = +radiator, 3 = +battery fan */
     uint32_t cooling_stage_ms;
 
-    bool     buzzer_armed;
-    bool     buzzer_on;
-    uint32_t buzzer_start_ms;
-
     bool     lv_valid;
     uint16_t lv_cv;             /* LV voltage in centivolts */
     bool     lv_fault;

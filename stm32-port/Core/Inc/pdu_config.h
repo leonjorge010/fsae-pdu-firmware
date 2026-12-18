@@ -37,6 +37,8 @@
  * off. The brake light keeps its last command, because a hardware
  * comparator can also turn it on. The next 0x541 resumes normal control.
  * ------------------------------------------------------------------------- */
+/* Assumes 0x541 at 20 Hz. Verified against the C6 ECU (SendPDUControl every
+ * 50 ms in all states, including ERROR), so 500 ms is ~10 missed frames. */
 #define PDU_CONTROL_TIMEOUT_MS  500u
 
 /* ---------------------------------------------------------------------------
@@ -119,13 +121,13 @@
 #define COOLING_STAGGER_MS      100u
 
 /* ---------------------------------------------------------------------------
- * Ready-to-drive buzzer: one 2 s sound per rising edge of the buzzer bit
- * (EV.9.7.2 requires 1 to 3 s). Re-arms only after the bit clears.
+ * Ready-to-drive buzzer: on while PDU_CONTROL bit 1 is set, off when it is
+ * clear. The ECU times the 2 s sound (EV.9.7.2 requires 1 to 3 s) by
+ * clearing the bit itself. A CAN timeout forces the buzzer off.
  * BUZZER_PASSIVE_PWM = 0: BTS channel fully on (active buzzer, default).
  * BUZZER_PASSIVE_PWM = 1: square wave at BUZZER_PWM_FREQ_HZ on the BTS IN
  * pin for a passive buzzer (needs the buzzer pin on a timer channel).
  * ------------------------------------------------------------------------- */
-#define BUZZER_ON_TIME_MS       2000u
 #ifndef BUZZER_PASSIVE_PWM
 #define BUZZER_PASSIVE_PWM      0       /* TODO: confirm buzzer type */
 #endif
