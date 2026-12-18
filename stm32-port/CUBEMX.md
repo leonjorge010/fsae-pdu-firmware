@@ -12,7 +12,7 @@ The steps below give exactly the settings the firmware expects, so a CubeIDE pro
 
 ## 2. Pinout
 
-Every pin is a **TODO placeholder** until the schematic is finished. Use the pins from `Core/Inc/board_pins.h`, give each one the label shown (same name as the define without `_PORT`/`_PIN`), and update `board_pins.h` and CubeMX together whenever a pin changes.
+Every pin is a **TODO placeholder** until the schematic is finished. Use the pins from `Core/Inc/board_pins.h`, give each one the label shown (same name as the define without `_PORT`/`_PIN`), and update `board_pins.h` and CubeMX together whenever a pin changes. The BSPD fault input must go on a 5 V-tolerant (FT) pin (see the BSPD note below).
 
 | Function | Label | Mode | Placeholder in `board_pins.h` |
 |---|---|---|---|
@@ -40,7 +40,7 @@ The TCAN1044 STB pin is hardwired to GND (always normal mode). Do not assign an 
 
 Load outputs (pump, fans, brake, buzzer, spare) and every DSEL pin: push-pull, no pull, low speed, initial level **Low**. Every DEN pin: same settings, initial level **High** (current sense enabled, DSEL on channel 0).
 
-BSPD fault input: GPIO pull = **No pull-up and no pull-down**. Every board has a 100k pull-up to 3.3 V fitted, so a disconnected BSPD cable reads high, which is a fault (fail-safe). Pick "Pull-up" only if the firmware is built with `BSPD_INTERNAL_PULLUP = 1`. Never pick "Pull-down": against the 100k pull-up it holds an unplugged input low, which reads as healthy.
+BSPD fault input: GPIO pull = **No pull-up and no pull-down**. Every board has a 100k pull-up to 3.3 V fitted on the MCU side of the 10k series resistor and BAT54S clamp (plus an optional 10 nF to GND, recommended fitted), so a disconnected BSPD cable reads high, which is a fault (fail-safe). When choosing the final pin, use a **5 V-tolerant (FT) pin**: the clamp lets the input sit near 3.5 V on a fault. Debouncing is in firmware (`BSPD_DEBOUNCE_MS`); do not add an EXTI or input filter in CubeMX. Pick "Pull-up" only if the firmware is built with `BSPD_INTERNAL_PULLUP = 1`. Never pick "Pull-down": against the 100k pull-up it holds an unplugged input low, which reads as healthy.
 
 ## 3. System core
 

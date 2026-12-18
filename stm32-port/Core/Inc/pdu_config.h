@@ -109,12 +109,27 @@
  * bit 0). The BSPD FAULT output is open drain (2N7002, 10k pull-up to the
  * BSPD's 5 V): low when good, high on a fault. On the PDU it goes through
  * a 10k series resistor and a BAT54S clamp to 3.3 V. Every PDU board has
- * a 100k pull-up to 3.3 V fitted on the MCU side, and never a pull-down,
- * so an unplugged cable reads high = fault: the ECU goes to ERROR and the
- * car will not drive (fail-safe). To bench test without a BSPD, jumper
- * the BSPD signal pin to a PDU GND pin (or fit a dummy mating plug with
- * the signal shorted to GND), which reads healthy. Removing the jumper
- * tests the fault path; remove it once the real BSPD is connected.
+ * a 100k pull-up to 3.3 V fitted on the MCU side of the series resistor
+ * and clamp, and never a pull-down, so an unplugged cable reads high =
+ * fault: the ECU goes to ERROR and the car will not drive (fail-safe).
+ * An optional 10 nF from the pin to GND (recommended fitted) filters
+ * noise; with the 100k it rises in about 1 ms, well inside the debounce.
+ * The clamp lets the pin sit near 3.5 V on a fault, so the BSPD input
+ * must be a 5 V-tolerant (FT) pin.
+ *
+ * Bench without a BSPD: jumper the BSPD fault pin to GND, ideally with a
+ * dummy mating plug whose signal is shorted to GND. That reads healthy;
+ * removing it tests the fault path. The jumper or dummy plug MUST be
+ * removed before the board goes in the car, or a real BSPD fault would
+ * never be seen.
+ *
+ * Debounce: the pin is read on every main-loop pass. The loop never
+ * blocks, so that is many samples per 1 ms HAL tick. A fault is reported
+ * only after the pin has read high continuously for BSPD_DEBOUNCE_MS (the
+ * 1 ms tick makes the effective time BSPD_DEBOUNCE_MS - 1 to
+ * BSPD_DEBOUNCE_MS). Any low sample restarts the timer and clears the
+ * fault at once. The fault starts cleared at boot. Limited to 1..50 ms so
+ * the added fault latency stays under half the 100 ms PDU_DATA period.
  *
  * The external 100k does the pull-up, so the internal pull is off by
  * default. BSPD_INTERNAL_PULLUP = 1 adds the internal pull-up in parallel.
@@ -146,6 +161,13 @@
 #define BSPD_INPUT_PULL         GPIO_PULLUP
 #else
 #define BSPD_INPUT_PULL         GPIO_NOPULL
+#endif
+
+#ifndef BSPD_DEBOUNCE_MS
+#define BSPD_DEBOUNCE_MS        20u     /* high this long before a fault is reported */
+#endif
+#if (BSPD_DEBOUNCE_MS < 1) || (BSPD_DEBOUNCE_MS > 50)
+#error "BSPD_DEBOUNCE_MS must be 1..50"
 #endif
 
 /* ---------------------------------------------------------------------------

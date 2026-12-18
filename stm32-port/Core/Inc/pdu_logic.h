@@ -31,7 +31,9 @@ typedef struct {
     bool     lv_valid;
     uint16_t lv_cv;             /* LV voltage in centivolts */
     bool     lv_fault;
-    bool     bspd_fault;
+    bool     bspd_pin_high;         /* last raw BSPD pin reading */
+    uint32_t bspd_high_since_ms;    /* start of the current high run */
+    bool     bspd_fault;            /* debounced; this is what goes on CAN */
 
     pdu_outputs_t out;
 } pdu_logic_t;
@@ -45,7 +47,11 @@ void pdu_logic_on_control(pdu_logic_t *s, const uint8_t *data, uint8_t len,
 /* Feed an averaged 12-bit ADC reading of the LV divider. */
 void pdu_logic_set_lv_raw(pdu_logic_t *s, uint16_t raw);
 
-void pdu_logic_set_bspd(pdu_logic_t *s, bool fault);
+/* Feed one raw BSPD pin sample (true = high = fault level). The fault is
+ * reported only after the pin has read high continuously for
+ * BSPD_DEBOUNCE_MS. Any low sample restarts the timer and clears the fault
+ * at once. Call every main-loop pass. */
+void pdu_logic_set_bspd(pdu_logic_t *s, bool pin_high, uint32_t now_ms);
 
 /* Recompute s->out from the latest inputs. Call every main-loop pass.
  * If no 0x541 has arrived for PDU_CONTROL_TIMEOUT_MS, cooling is forced

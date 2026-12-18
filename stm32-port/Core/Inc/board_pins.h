@@ -14,6 +14,10 @@
  *
  * Pins to keep free: PA13/PA14 (SWDIO/SWCLK for the ST-Link, STDC14),
  * PF0/PF1 (8 MHz HSE crystal), PF2 (NRST).
+ *
+ * The BSPD fault input must be on a 5 V-tolerant (FT) pin: its BAT54S
+ * clamp lets it sit near 3.5 V on a fault. Check the I/O structure
+ * column of the datasheet pin table for the final pin.
  */
 #ifndef BOARD_PINS_H
 #define BOARD_PINS_H
@@ -97,9 +101,12 @@
  * BSPD fault input, active high. BSPD side: open-drain 2N7002 with a 10k
  * pull-up to the BSPD's 5 V (low = good, high = fault). PDU side: 10k
  * series resistor, BAT54S clamp to 3.3 V, and a 100k pull-up to 3.3 V
- * fitted on every board, so an unplugged cable reads high = fault. No
+ * fitted on every board on the MCU side of both, so an unplugged cable
+ * reads high = fault. Optional 10 nF pin to GND (recommended fitted). No
  * pull-down ever. No internal pull by default; never an internal
- * pull-down (see pdu_config.h).
+ * pull-down. Debounced in pdu_logic (BSPD_DEBOUNCE_MS, see pdu_config.h).
+ * PIN SELECTION: must be a 5 V-tolerant (FT) pin; the clamp lets it sit
+ * near 3.5 V on a fault.
  * ------------------------------------------------------------------------- */
 #define BSPD_FAULT_PORT         GPIOC        /* TODO: final pin (placeholder PC0) */
 #define BSPD_FAULT_PIN          GPIO_PIN_0

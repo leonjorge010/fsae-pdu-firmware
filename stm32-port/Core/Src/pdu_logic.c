@@ -49,9 +49,20 @@ void pdu_logic_set_lv_raw(pdu_logic_t *s, uint16_t raw)
     }
 }
 
-void pdu_logic_set_bspd(pdu_logic_t *s, bool fault)
+void pdu_logic_set_bspd(pdu_logic_t *s, bool pin_high, uint32_t now_ms)
 {
-    s->bspd_fault = fault;
+    if (!pin_high) {
+        s->bspd_pin_high = false;
+        s->bspd_fault = false;
+        return;
+    }
+    if (!s->bspd_pin_high) {
+        s->bspd_pin_high = true;
+        s->bspd_high_since_ms = now_ms;
+    }
+    if ((uint32_t)(now_ms - s->bspd_high_since_ms) >= BSPD_DEBOUNCE_MS) {
+        s->bspd_fault = true;
+    }
 }
 
 bool pdu_logic_control_timed_out(const pdu_logic_t *s, uint32_t now_ms)

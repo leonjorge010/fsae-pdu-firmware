@@ -85,7 +85,8 @@ static void test_data_frame(void)
 
     pdu_logic_init(&s, 0);
     pdu_logic_set_lv_raw(&s, raw_for_cv(1105));     /* 11.05 V -> 1105 = 0x0451 */
-    pdu_logic_set_bspd(&s, true);
+    pdu_logic_set_bspd(&s, true, 0);
+    pdu_logic_set_bspd(&s, true, BSPD_DEBOUNCE_MS);
     memset(out, 0xAA, sizeof(out));
     pdu_logic_pack_data(&s, out);
 
@@ -95,7 +96,7 @@ static void test_data_frame(void)
     CHECK(out[3] == 0x01);                          /* BSPD fault */
     CHECK(out[4] == 0 && out[5] == 0 && out[6] == 0 && out[7] == 0);
 
-    pdu_logic_set_bspd(&s, false);
+    pdu_logic_set_bspd(&s, false, BSPD_DEBOUNCE_MS + 1u);
     pdu_logic_set_lv_raw(&s, raw_for_cv(1300));
     pdu_logic_pack_data(&s, out);
     CHECK(out[0] == 0x14 && out[1] == 0x05);        /* 1300 = 0x0514 */
@@ -339,10 +340,74 @@ static void test_timeout_brake_off(uint32_t t0)
 
     /* Current-sense results are not part of PDU_DATA. */
     pdu_logic_set_lv_raw(&s, raw_for_cv(1250));
-    pdu_logic_set_bspd(&s, false);
+    pdu_logic_set_bspd(&s, false, t0 + PDU_CONTROL_TIMEOUT_MS);
     memset(frame, 0xFF, sizeof(frame));
     pdu_logic_pack_data(&s, frame);
     CHECK(frame[4] == 0 && frame[5] == 0 && frame[6] == 0 && frame[7] == 0);
+}
+
+static uint8_t bspd_byte(const pdu_logic_t *s)
+{
+    uint8_t out[8];
+    pdu_logic_pack_data(s, out);
+    return out[3];
+}
+
+/* Feed a constant pin level once per ms over [from, to). */
+static void bspd_hold(pdu_logic_t *s, bool high, uint32_t from, uint32_t to)
+{
+    for (uint32_t t = from; t != to; t++) {
+        pdu_logic_set_bspd(s, high, t);
+    }
+}
+
+static void test_bspd_debounce(uint32_t t0)
+{
+    pdu_logic_t s;
+
+    /* Boot: no fault until the pin has been seen high long enough. */
+    pdu_logic_init(&s, t0);
+    CHECK(!s.bspd_fault && !s.bspd_pin_high && bspd_byte(&s) == 0x00);
+    pdu_logic_set_bspd(&s, true, t0);
+    CHECK(s.bspd_pin_high && !s.bspd_fault && bspd_byte(&s) == 0x00);
+
+    /* Sustained high: reported exactly at the threshold, not a tick before. */
+    bspd_hold(&s, true, t0 + 1u, t0 + BSPD_DEBOUNCE_MS);
+    CHECK(!s.bspd_fault);
+    pdu_logic_set_bspd(&s, true, t0 + BSPD_DEBOUNCE_MS);
+    CHECK(s.bspd_fault && bspd_byte(&s) == 0x01);
+    bspd_hold(&s, true, t0 + BSPD_DEBOUNCE_MS, t0 + BSPD_DEBOUNCE_MS + 100u);
+    CHECK(s.bspd_fault);
+
+    /* A single low sample clears the fault immediately. */
+    uint32_t t = t0 + BSPD_DEBOUNCE_MS + 100u;
+    pdu_logic_set_bspd(&s, false, t);
+    CHECK(!s.bspd_fault && !s.bspd_pin_high && bspd_byte(&s) == 0x00);
+
+    /* A high glitch shorter than the debounce is never reported. */
+    t += 1u;
+    bspd_hold(&s, true, t, t + BSPD_DEBOUNCE_MS - 1u);
+    CHECK(!s.bspd_fault);
+    pdu_logic_set_bspd(&s, false, t + BSPD_DEBOUNCE_MS - 1u);
+    CHECK(!s.bspd_fault && bspd_byte(&s) == 0x00);
+
+    /* A low sample restarts the timer: high again needs the full time. */
+    t += BSPD_DEBOUNCE_MS;
+    bspd_hold(&s, true, t, t + BSPD_DEBOUNCE_MS - 1u);
+    pdu_logic_set_bspd(&s, false, t + BSPD_DEBOUNCE_MS - 1u);
+    const uint32_t restart = t + BSPD_DEBOUNCE_MS;
+    pdu_logic_set_bspd(&s, true, restart);
+    pdu_logic_set_bspd(&s, true, restart + BSPD_DEBOUNCE_MS - 1u);
+    CHECK(!s.bspd_fault);                           /* would have tripped without the reset */
+    pdu_logic_set_bspd(&s, true, restart + BSPD_DEBOUNCE_MS);
+    CHECK(s.bspd_fault);
+
+    /* Several samples within one tick count as one instant. */
+    pdu_logic_init(&s, t0);
+    pdu_logic_set_bspd(&s, true, t0);
+    pdu_logic_set_bspd(&s, true, t0);
+    pdu_logic_set_bspd(&s, true, t0);
+    CHECK(!s.bspd_fault);
 }
 
 int main(void)
@@ -364,6 +429,8 @@ int main(void)
     test_timeout_drs_buzzer_brake(0xFFFFFF00u);
     test_timeout_brake_off(0);
     test_timeout_brake_off(0xFFFFF800u);
+    test_bspd_debounce(0);
+    test_bspd_debounce(0xFFFFFFF0u);                /* across the 32-bit tick wrap */
 
     if (failures != 0) {
         printf("%d check(s) failed\n", failures);

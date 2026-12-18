@@ -16,9 +16,9 @@ static pdu_logic_t pdu;
 static uint32_t last_data_tx_ms;
 static uint32_t last_debug_ms;
 
-/* Active high (pdu_config.h): the board's 100k pull-up makes an unplugged
- * cable read high = fault. */
-static bool read_bspd_fault(void)
+/* Raw pin, active high (pdu_config.h): the board's 100k pull-up makes an
+ * unplugged cable read high = fault. pdu_logic_set_bspd debounces it. */
+static bool read_bspd_pin_high(void)
 {
     return HAL_GPIO_ReadPin(BSPD_FAULT_PORT, BSPD_FAULT_PIN) == GPIO_PIN_SET;
 }
@@ -121,11 +121,12 @@ static void debug_report(uint32_t now)
 {
 #if DEBUG_UART_ENABLE
     const pdu_bts_sense_t *bts = pdu_sense_bts();
-    debug_printf("t=%lu ctrl=0x%02X%s lv=%u.%02uV lvf=%u bspd=%u "
+    debug_printf("t=%lu ctrl=0x%02X%s lv=%u.%02uV lvf=%u bspd=%u(pin=%u) "
                  "out[pump=%u rad=%u bat=%u brake=%u buzz=%u drs=%u] can%s\r\n",
                  (unsigned long)now, pdu.control[0],
                  pdu_logic_control_timed_out(&pdu, now) ? "(timeout)" : "",
-                 pdu.lv_cv / 100u, pdu.lv_cv % 100u, pdu.lv_fault, pdu.bspd_fault,
+                 pdu.lv_cv / 100u, pdu.lv_cv % 100u, pdu.lv_fault,
+                 pdu.bspd_fault, pdu.bspd_pin_high,
                  pdu.out.pump, pdu.out.rad_fan, pdu.out.bat_fan,
                  pdu.out.brake_light, pdu.out.buzzer, pdu.out.drs_open,
                  pdu_can_is_bus_off() ? "=BUS-OFF" : "=ok");
@@ -187,7 +188,7 @@ void pdu_app_run(void)
     if (pdu_sense_poll(now)) {
         pdu_logic_set_lv_raw(&pdu, pdu_sense_lv_raw());
     }
-    pdu_logic_set_bspd(&pdu, read_bspd_fault());
+    pdu_logic_set_bspd(&pdu, read_bspd_pin_high(), now);
 
     pdu_logic_step(&pdu, now);
     apply_outputs(&pdu.out);
