@@ -1,0 +1,163 @@
+/*
+ * pdu_config.h - protocol constants and tunable behavior for the PDU.
+ *
+ * Pins live in board_pins.h. This header is also compiled by the host
+ * unit tests, so keep it free of HAL calls. Settings wrapped in #ifndef can
+ * also be overridden from the command line, e.g.
+ *   make EXTRA_DEFS="-DBUZZER_PASSIVE_PWM=1"
+ */
+#ifndef PDU_CONFIG_H
+#define PDU_CONFIG_H
+
+/* ---------------------------------------------------------------------------
+ * CAN protocol. Must stay byte-for-byte identical to the original Arduino
+ * PDU so the board drops into the car. Classic CAN, 500 kbps, 11-bit IDs.
+ * ------------------------------------------------------------------------- */
+#define PDU_CONTROL_ID          0x541u  /* ECU -> PDU */
+#define PDU_DATA_ID             0x540u  /* PDU -> ECU */
+#define PDU_DATA_PERIOD_MS      100u    /* 10 Hz */
+
+/* PDU_CONTROL byte 0 bits */
+#define CTRL_BIT_BRAKE_LIGHT    0x01u
+#define CTRL_BIT_BUZZER         0x02u
+#define CTRL_BIT_COOLING        0x04u
+#define CTRL_BIT_DRS            0x08u
+
+/* FDCAN nominal bit timing: kernel clock = PCLK1 = 64 MHz.
+ * 64 MHz / 4 = 16 MHz time quantum clock, 1 + 27 + 4 = 32 tq per bit
+ * -> 500 kbps, sample point 87.5 %. */
+#define CAN_NOMINAL_PRESCALER   4u
+#define CAN_NOMINAL_TSEG1       27u
+#define CAN_NOMINAL_TSEG2       4u
+#define CAN_NOMINAL_SJW         4u
+
+/* ---------------------------------------------------------------------------
+ * Fail-safe: if no PDU_CONTROL frame arrives for this long, cooling is
+ * forced on, DRS is forced to the closed pulse, and the buzzer is forced
+ * off. The brake light keeps its last command, because a hardware
+ * comparator can also turn it on. The next 0x541 resumes normal control.
+ * ------------------------------------------------------------------------- */
+#define PDU_CONTROL_TIMEOUT_MS  500u
+
+/* ---------------------------------------------------------------------------
+ * LV battery voltage: 100k / 20k divider (x6) into a 12-bit ADC at 3.3 V.
+ * V = raw / 4095 * 3.3 * 6. Reported to the ECU in centivolts (V x 100).
+ * ------------------------------------------------------------------------- */
+#define ADC_FULL_SCALE          4095u
+#define ADC_VREF_MV             3300u
+#define LV_DIVIDER_RATIO        6u      /* (100k + 20k) / 20k */
+#define LV_FAULT_SET_CV         1150u   /* fault sets below 11.50 V */
+#define LV_FAULT_CLEAR_CV       1180u   /* fault clears above 11.80 V */
+#define LV_AVERAGE_SAMPLES      8u      /* moving average over 8 ADC sequences */
+
+/* ADC sequence period (LV + the three BTS IS pins). */
+#define SENSE_PERIOD_MS         10u
+/* If one sequence never finishes, drop it and try again. */
+#define ADC_SEQUENCE_TIMEOUT_MS 20u
+
+/* Independent watchdog, clocked from LSI (nominal 32 kHz, not the HSE).
+ * Timeout = (reload + 1) * prescaler / LSI ≈ IWDG_TIMEOUT_MS.
+ * The main loop refreshes it every pass. A hung loop resets the MCU. */
+#define IWDG_TIMEOUT_MS         1000u
+#define IWDG_LSI_HZ             32000u
+#define IWDG_PRESCALER_DIV      32u
+#define IWDG_RELOAD_VALUE       ((IWDG_TIMEOUT_MS * (IWDG_LSI_HZ / IWDG_PRESCALER_DIV)) / 1000u - 1u)
+
+/* ---------------------------------------------------------------------------
+ * BTS current sense (IS pins). Read only; not sent on CAN.
+ * Each IS pin has BTS_IS_RSENSE_OHMS to GND.
+ *   I_load_mA = V_IS_mV * kILIS / BTS_IS_RSENSE_OHMS
+ * The per-channel kILIS values are the calibration factors. They default
+ * to the datasheet typicals and can be overridden one channel at a time.
+ * U7/U9 BTS7008-2EPA: 5450 typ, about 0.22 V/A, so 3.3 V is about 15 A.
+ * U8 BTS7200-2EPA: 670 typ, about 1.79 V/A, so 3.3 V is about 1.8 A.
+ * V_IS above BTS_IS_FAULT_MV is a channel fault (short, overcurrent, or
+ * overtemperature). The fault current drives IS past 3.3 V and a BAT54S
+ * clamps it, so that reading is not a load current.
+ * After a DEN or DSEL change, wait BTS_IS_SETTLE_US before sampling.
+ * ------------------------------------------------------------------------- */
+#define BTS_IS_RSENSE_OHMS      1200u
+#define BTS7008_KILIS_TYP       5450u
+#define BTS7200_KILIS_TYP       670u
+#define BTS_IS_FAULT_MV         3100u   /* strictly above 3.1 V */
+#define BTS_IS_SETTLE_US        100u    /* placeholder; confirm on the bench */
+
+#ifndef BTS_U7_CH0_KILIS
+#define BTS_U7_CH0_KILIS        BTS7008_KILIS_TYP  /* pump */
+#endif
+#ifndef BTS_U7_CH1_KILIS
+#define BTS_U7_CH1_KILIS        BTS7008_KILIS_TYP  /* radiator fan */
+#endif
+#ifndef BTS_U8_CH0_KILIS
+#define BTS_U8_CH0_KILIS        BTS7200_KILIS_TYP  /* brake light */
+#endif
+#ifndef BTS_U8_CH1_KILIS
+#define BTS_U8_CH1_KILIS        BTS7200_KILIS_TYP  /* buzzer */
+#endif
+#ifndef BTS_U9_CH0_KILIS
+#define BTS_U9_CH0_KILIS        BTS7008_KILIS_TYP  /* battery fan */
+#endif
+#ifndef BTS_U9_CH1_KILIS
+#define BTS_U9_CH1_KILIS        BTS7008_KILIS_TYP  /* spare */
+#endif
+
+/* ---------------------------------------------------------------------------
+ * BSPD fault input. Default: active high, external 100k pull-down, so no
+ * internal pull. Use GPIO_PULLDOWN / GPIO_PULLUP if the hardware changes.
+ * ------------------------------------------------------------------------- */
+#ifndef BSPD_FAULT_ACTIVE_HIGH
+#define BSPD_FAULT_ACTIVE_HIGH  1       /* 1: high = fault, 0: low = fault */
+#endif
+#ifndef BSPD_INPUT_PULL
+#define BSPD_INPUT_PULL         GPIO_NOPULL
+#endif
+
+/* ---------------------------------------------------------------------------
+ * Cooling: water pump, radiator fan and battery fan start in this order,
+ * one stage every COOLING_STAGGER_MS, to spread the inrush current.
+ * ------------------------------------------------------------------------- */
+#define COOLING_STAGGER_MS      100u
+
+/* ---------------------------------------------------------------------------
+ * Ready-to-drive buzzer: one 2 s sound per rising edge of the buzzer bit
+ * (EV.9.7.2 requires 1 to 3 s). Re-arms only after the bit clears.
+ * BUZZER_PASSIVE_PWM = 0: BTS channel fully on (active buzzer, default).
+ * BUZZER_PASSIVE_PWM = 1: square wave at BUZZER_PWM_FREQ_HZ on the BTS IN
+ * pin for a passive buzzer (needs the buzzer pin on a timer channel).
+ * ------------------------------------------------------------------------- */
+#define BUZZER_ON_TIME_MS       2000u
+#ifndef BUZZER_PASSIVE_PWM
+#define BUZZER_PASSIVE_PWM      0       /* TODO: confirm buzzer type */
+#endif
+#ifndef BUZZER_PWM_FREQ_HZ
+#define BUZZER_PWM_FREQ_HZ      2000u   /* TODO: buzzer resonant frequency */
+#endif
+
+/* ---------------------------------------------------------------------------
+ * DRS servo: 50 Hz PWM, pulse width set directly in microseconds.
+ * TODO: tune DRS_PULSE_CLOSED_US / DRS_PULSE_OPEN_US on the car. The
+ * original Arduino code never worked out the angles (FIXME) and, through
+ * Servo's 544-2400 us range, actually produced about 544 us and 1100 us.
+ * ------------------------------------------------------------------------- */
+#define DRS_PWM_PERIOD_US       20000u  /* 50 Hz */
+#ifndef DRS_PULSE_CLOSED_US
+#define DRS_PULSE_CLOSED_US     1000u
+#endif
+#ifndef DRS_PULSE_OPEN_US
+#define DRS_PULSE_OPEN_US       1300u
+#endif
+#define DRS_PULSE_MIN_US        500u    /* clamp limits */
+#define DRS_PULSE_MAX_US        2500u
+
+/* ---------------------------------------------------------------------------
+ * Debug UART (ST-Link VCP). Output is optional and never blocks: text that
+ * does not fit in the buffer is dropped.
+ * ------------------------------------------------------------------------- */
+#ifndef DEBUG_UART_ENABLE
+#define DEBUG_UART_ENABLE       1
+#endif
+#define DEBUG_UART_BAUD         115200u
+#define DEBUG_UART_BUFFER_SIZE  512u
+#define DEBUG_PRINT_PERIOD_MS   500u
+
+#endif /* PDU_CONFIG_H */
