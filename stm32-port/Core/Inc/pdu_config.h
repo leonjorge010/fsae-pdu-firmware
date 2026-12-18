@@ -105,35 +105,40 @@
 #endif
 
 /* ---------------------------------------------------------------------------
- * BSPD fault input: fail-safe, active high (pin high = fault, sets
- * PDU_DATA byte 3 bit 0). The BSPD FAULT output is open drain (2N7002,
- * 10k pull-up to the BSPD's 5 V): low when good, high on a fault. On the
- * PDU it goes through a 10k series resistor and a BAT54S clamp to 3.3 V,
- * with a fixed external 100k pull-up to 3.3 V on the MCU side. A
- * disconnected cable therefore reads high, i.e. as a BSPD fault, so the
- * ECU goes to ERROR and the car will not drive.
+ * BSPD fault input: active high (pin high = fault, sets PDU_DATA byte 3
+ * bit 0). The BSPD FAULT output is open drain (2N7002, 10k pull-up to the
+ * BSPD's 5 V): low when good, high on a fault. On the PDU it goes through
+ * a 10k series resistor and a BAT54S clamp to 3.3 V. The board has a
+ * footprint for a 100k pull-up to 3.3 V on the MCU side; there is no
+ * pull-down. The firmware must work with it fitted or not:
+ *   - Bench (pull-up DNP): like the original Arduino board, an unplugged
+ *     input floats and can read either level, so a loose cable may report
+ *     a spurious BSPD fault (ECU goes to ERROR). Use the BSPD dummy plug
+ *     (ties the line to GND = healthy) or keep the cable connected.
+ *   - Car (100k populated): an unplugged cable reads high = fault, so the
+ *     ECU goes to ERROR and the car will not drive (fail-safe).
  *
- * The external 100k does the pull-up, so the internal pull is off by
- * default. BSPD_INTERNAL_PULLUP = 1 selects the internal pull-up instead
- * (for a board without the external 100k). It sits behind the 10k series
- * resistor, so a healthy low reads 3.3 V * 10k / (10k + R_pu): about
- * 0.66 V at the 40k typical, close to VIL at the 25k minimum. Do not use
- * it together with the external 100k without checking that margin.
+ * The internal pull is off by default. BSPD_INTERNAL_PULLUP = 1 selects
+ * the internal pull-up, which gives the fail-safe without the external
+ * 100k. It sits behind the 10k series resistor, so a healthy low reads
+ * 3.3 V * 10k / (10k + R_pu): about 0.66 V at the 40k typical, close to
+ * VIL at the 25k minimum, and lower margin still with the 100k fitted in
+ * parallel. Check that margin before relying on it.
  *
- * The internal pull must never be a pull-down: against the 100k pull-up it
- * would hold an unplugged input near 0.9 V, which reads low (healthy), so
- * a disconnected BSPD would let the car drive. Active low is rejected for
- * the same reason.
+ * The internal pull must never be a pull-down: an unplugged input would
+ * read low (healthy) with the pull-up DNP, and near 0.9 V (still low)
+ * against a fitted 100k, so a disconnected BSPD would let the car drive.
+ * Active low is rejected for the same reason.
  * ------------------------------------------------------------------------- */
 #ifndef BSPD_FAULT_ACTIVE_HIGH
 #define BSPD_FAULT_ACTIVE_HIGH  1       /* high = fault; must stay 1 */
 #endif
 #if !BSPD_FAULT_ACTIVE_HIGH
-#error "BSPD input must be active high: with the pull-up, active low makes an unplugged BSPD read healthy"
+#error "BSPD input must be active high: with a pull-up, active low makes an unplugged BSPD read healthy"
 #endif
 
 #ifndef BSPD_INTERNAL_PULLUP
-#define BSPD_INTERNAL_PULLUP    0       /* 0: no internal pull (external 100k pull-up) */
+#define BSPD_INTERNAL_PULLUP    0       /* 0: no internal pull (input floats unless the 100k is fitted) */
 #endif
 #ifdef BSPD_INPUT_PULL
 #error "Set BSPD_INTERNAL_PULLUP instead of BSPD_INPUT_PULL (a pull-down is not allowed)"

@@ -94,11 +94,12 @@
 #define U9_IS_ADC_CHANNEL       ADC_CHANNEL_5
 
 /* ---------------------------------------------------------------------------
- * BSPD fault input, fail-safe active high. BSPD side: open-drain 2N7002
- * with a 10k pull-up to the BSPD's 5 V (low = good, high = fault). PDU
- * side: 10k series resistor, BAT54S clamp to 3.3 V, and a fixed external
- * 100k pull-up to 3.3 V, so an unplugged cable reads high = fault. No
- * internal pull by default; never an internal pull-down (see pdu_config.h).
+ * BSPD fault input, active high. BSPD side: open-drain 2N7002 with a 10k
+ * pull-up to the BSPD's 5 V (low = good, high = fault). PDU side: 10k
+ * series resistor, BAT54S clamp to 3.3 V, and a 100k pull-up-to-3.3 V
+ * footprint: DNP on the bench (unplugged input floats), populated in the
+ * car (unplugged reads high = fault). No pull-down. No internal pull by
+ * default; never an internal pull-down (see pdu_config.h).
  * ------------------------------------------------------------------------- */
 #define BSPD_FAULT_PORT         GPIOC        /* TODO: final pin (placeholder PC0) */
 #define BSPD_FAULT_PIN          GPIO_PIN_0
