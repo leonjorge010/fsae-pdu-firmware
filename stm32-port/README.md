@@ -2,7 +2,7 @@
 
 C firmware for the new PDU board: STM32G0B1RET6 (LQFP64), 8 MHz HSE crystal, internal FDCAN in classic CAN mode with a TCAN1044 transceiver, Infineon BTS smart high-side switches, programmed over SWD with an ST-Link (14-pin STDC14). It uses the ST STM32CubeG0 HAL and is laid out like a CubeMX project.
 
-See the [top-level README](../README.md) for the CAN protocol, the mapping from the Arduino code and the open TODOs.
+See the [top-level README](../README.md) for the CAN protocol, the mapping from the Arduino code and the open TODOs. The port is based on `cbu-sae-ev/c6-computer-system` (`firmware/pdu`) by Jacob Santos and Christian Kuklis. The 500 ms CAN timeout assumes `0x541` at 20 Hz, verified against the team's C6 ECU (`SendPDUControl` every 50 ms via `TIMER_CAN_SEND_MS`, in every state including ERROR).
 
 > **Pins are placeholders.** Every MCU pin is in `Core/Inc/board_pins.h` and marked TODO, because the schematic is not finished. The build prints a warning until `BOARD_PINS_CONFIRMED` is defined. Do not flash a real board until the pins have been checked against the final schematic.
 
@@ -57,6 +57,6 @@ With `DEBUG_UART_ENABLE = 1` (default) the firmware prints a status line twice a
 ## How the build was checked
 
 - `make` with `arm-none-eabi-gcc` 13.2.1 against the pinned ST sources: links with no warnings except the intentional placeholder-pin warning. RAM 4112 B (2.79%), FLASH 19092 B (3.64%).
-- The same sources were also built with passive buzzer PWM, debug UART off, an active-low BSPD input, and `-DBOARD_PINS_CONFIRMED -DBTS_U7_CH0_KILIS=5400 -Werror`. The default build's only warning is the unconfirmed-pin warning in `board_pins.h`.
-- `make test` passes: protocol bytes, LV scaling and hysteresis, cooling stagger and the 500 ms fail-safe (DRS closed, buzzer off, brake held, cooling on, including across the 32-bit tick wrap), buzzer following bit 1 and forced off on timeout (including across the tick wrap), and the BTS current conversion and 3.1 V fault threshold.
+- Also built with `-DBUZZER_PASSIVE_PWM=1` (same placeholder-pin warning). With `-DBOARD_PINS_CONFIRMED -Werror`: the default sources, passive PWM, and passive PWM together with debug UART off, an active-low BSPD input, and `-DBTS_U7_CH0_KILIS=5400`. The default build's only warning is the unconfirmed-pin warning in `board_pins.h`.
+- `make test` passes: protocol bytes, LV scaling and hysteresis, cooling stagger and the 500 ms fail-safe (DRS closed, buzzer off, brake held, cooling on, including across the 32-bit tick wrap), buzzer off at boot and following bit 1 (other bits do not sound it), forced off on timeout while the stored bit stays set, resumed when CAN returns with the bit set (including a second timeout and a frame exactly on the 500 ms deadline, across the tick wrap), and the BTS current conversion and 3.1 V fault threshold.
 - Not run on hardware yet: the board is not built, and the pins are placeholders.

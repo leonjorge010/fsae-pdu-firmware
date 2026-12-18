@@ -183,8 +183,13 @@ static void test_buzzer_follows_bit(void)
     pdu_logic_t s;
     pdu_logic_init(&s, 0);
 
+    CHECK(!s.out.buzzer);                           /* off at boot, before any step */
     pdu_logic_step(&s, 0);
     CHECK(!s.out.buzzer);
+    control(&s, CTRL_BIT_COOLING | CTRL_BIT_DRS | CTRL_BIT_BRAKE_LIGHT, 10);
+    pdu_logic_step(&s, 10);
+    CHECK(!s.out.buzzer);                           /* only bit 1 sounds the buzzer */
+    CHECK(s.out.brake_light && s.out.drs_open && s.out.pump);
     control(&s, CTRL_BIT_BUZZER, 1000);
     pdu_logic_step(&s, 1000);
     CHECK(s.out.buzzer);                            /* on as soon as the bit is set */
@@ -210,6 +215,7 @@ static void test_buzzer_timeout_forces_off(uint32_t t0)
     pdu_logic_t s;
 
     pdu_logic_init(&s, t0);
+    CHECK(!s.out.buzzer);                           /* off at boot */
     control(&s, CTRL_BIT_BUZZER, t0);
     pdu_logic_step(&s, t0);
     CHECK(s.out.buzzer);
@@ -217,19 +223,38 @@ static void test_buzzer_timeout_forces_off(uint32_t t0)
     CHECK(s.out.buzzer);                            /* last frame still valid */
     pdu_logic_step(&s, t0 + PDU_CONTROL_TIMEOUT_MS);
     CHECK(!s.out.buzzer);                           /* timeout: forced off */
+    CHECK((s.control[0] & CTRL_BIT_BUZZER) != 0u);  /* stored bit is still set */
     pdu_logic_step(&s, t0 + 5000u);
     CHECK(!s.out.buzzer);                           /* stays off while silent */
 
-    /* The next 0x541 is followed again, whatever its bit says. */
+    /* CAN returns with the bit set: follow it again. A later timeout forces
+     * it off while that bit stays set, and the next frame resumes. */
     control(&s, CTRL_BIT_BUZZER, t0 + 5010u);
     pdu_logic_step(&s, t0 + 5010u);
     CHECK(s.out.buzzer);
-    control(&s, 0, t0 + 5060u);
-    pdu_logic_step(&s, t0 + 5060u);
+    pdu_logic_step(&s, t0 + 5010u + PDU_CONTROL_TIMEOUT_MS);
+    CHECK((s.control[0] & CTRL_BIT_BUZZER) != 0u);
     CHECK(!s.out.buzzer);
+    control(&s, CTRL_BIT_BUZZER, t0 + 5010u + PDU_CONTROL_TIMEOUT_MS + 10u);
+    pdu_logic_step(&s, t0 + 5010u + PDU_CONTROL_TIMEOUT_MS + 10u);
+    CHECK(s.out.buzzer);
+    control(&s, 0, t0 + 5010u + PDU_CONTROL_TIMEOUT_MS + 20u);
+    pdu_logic_step(&s, t0 + 5010u + PDU_CONTROL_TIMEOUT_MS + 20u);
+    CHECK(!s.out.buzzer);
+
+    /* A frame that lands exactly on the deadline is still in time. */
+    pdu_logic_init(&s, t0);
+    control(&s, CTRL_BIT_BUZZER, t0);
+    pdu_logic_step(&s, t0 + PDU_CONTROL_TIMEOUT_MS - 1u);
+    CHECK(s.out.buzzer);
+    control(&s, CTRL_BIT_BUZZER, t0 + PDU_CONTROL_TIMEOUT_MS);
+    pdu_logic_step(&s, t0 + PDU_CONTROL_TIMEOUT_MS);
+    CHECK(s.out.buzzer);
 
     /* Silent from boot: never sounds. */
     pdu_logic_init(&s, t0);
+    pdu_logic_step(&s, t0);
+    CHECK(!s.out.buzzer);
     pdu_logic_step(&s, t0 + PDU_CONTROL_TIMEOUT_MS);
     CHECK(!s.out.buzzer);
 }

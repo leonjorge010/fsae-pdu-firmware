@@ -10,8 +10,8 @@
 void pdu_logic_init(pdu_logic_t *s, uint32_t now_ms)
 {
     memset(s, 0, sizeof(*s));
-    /* Start the control timeout from boot, so cooling comes on 500 ms after
-     * power-up if the ECU is silent. */
+    /* Outputs start off, buzzer included. The control timeout starts now,
+     * so cooling comes on 500 ms after power-up if the ECU is silent. */
     s->last_control_ms = now_ms;
 }
 

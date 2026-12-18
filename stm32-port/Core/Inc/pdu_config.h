@@ -37,8 +37,9 @@
  * off. The brake light keeps its last command, because a hardware
  * comparator can also turn it on. The next 0x541 resumes normal control.
  * ------------------------------------------------------------------------- */
-/* Assumes 0x541 at 20 Hz. Verified against the C6 ECU (SendPDUControl every
- * 50 ms in all states, including ERROR), so 500 ms is ~10 missed frames. */
+/* Assumes 0x541 at 20 Hz. Verified against the team's C6 ECU (SendPDUControl
+ * every 50 ms via TIMER_CAN_SEND_MS, in all states including ERROR), so
+ * 500 ms is about 10 missed frames. */
 #define PDU_CONTROL_TIMEOUT_MS  500u
 
 /* ---------------------------------------------------------------------------
@@ -126,7 +127,9 @@
  * clearing the bit itself. A CAN timeout forces the buzzer off.
  * BUZZER_PASSIVE_PWM = 0: BTS channel fully on (active buzzer, default).
  * BUZZER_PASSIVE_PWM = 1: square wave at BUZZER_PWM_FREQ_HZ on the BTS IN
- * pin for a passive buzzer (needs the buzzer pin on a timer channel).
+ * pin for a passive buzzer (the pin must be a timer channel). The wave is
+ * started when the output turns on and stopped when it turns off; the pin
+ * is held low at boot, while the bit is clear, and during a CAN timeout.
  * ------------------------------------------------------------------------- */
 #ifndef BUZZER_PASSIVE_PWM
 #define BUZZER_PASSIVE_PWM      0       /* TODO: confirm buzzer type */

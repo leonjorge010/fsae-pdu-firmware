@@ -156,9 +156,9 @@ static void MX_GPIO_Init(void)
     gpio_output(BRAKE_LIGHT_PORT, BRAKE_LIGHT_PIN, GPIO_PIN_RESET);
     gpio_output(BAT_FAN_PORT, BAT_FAN_PIN, GPIO_PIN_RESET);
     gpio_output(SPARE_OUT_PORT, SPARE_OUT_PIN, GPIO_PIN_RESET);
-#if !BUZZER_PASSIVE_PWM
+    /* Low even when the passive-PWM timer owns the pin later. pdu_app
+     * holds it low until the buzzer is actually commanded on. */
     gpio_output(BUZZER_PORT, BUZZER_PIN, GPIO_PIN_RESET);
-#endif
 
     /* DEN on (current sense enabled), DSEL selects channel 0. */
     gpio_output(U7_DEN_PORT, U7_DEN_PIN, GPIO_PIN_SET);

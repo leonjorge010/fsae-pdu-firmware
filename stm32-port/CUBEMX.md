@@ -102,7 +102,7 @@ Rank order matters: `pdu_sense.c` expects LV first, then U7, U8, U9.
 
 **TIM3** (DRS servo, 50 Hz): Channel 1 = PWM Generation CH1, prescaler 63 (1 MHz, 1 tick = 1 us), counter up, period 19999, auto-reload preload Enable, PWM mode 1, pulse 1000, polarity High.
 
-**TIM14** (only with `BUZZER_PASSIVE_PWM = 1`): Channel 1 = PWM Generation CH1 on the buzzer pin, prescaler 63, period `1000000 / BUZZER_PWM_FREQ_HZ - 1` (499 for 2 kHz), auto-reload preload Enable, PWM mode 1, pulse 0.
+**TIM14** (only with `BUZZER_PASSIVE_PWM = 1`): Channel 1 = PWM Generation CH1 on the buzzer pin, prescaler 63, period `1000000 / BUZZER_PWM_FREQ_HZ - 1` (499 for 2 kHz), auto-reload preload Enable, PWM mode 1, pulse 0. Leave the pin a GPIO output, initial level low. The firmware connects it to TIM14 only while the buzzer is on, and drives it low again when the buzzer turns off (boot, bit clear, or CAN timeout). Do not also call `HAL_TIM_PWM_Start` on this timer from `main`.
 
 **USART2** (debug output to the ST-Link VCP): Asynchronous, 115200 baud, 8 bits, no parity, 1 stop bit, no flow control. NVIC: enable "USART2 + LPUART2 global interrupt", priority 3.
 
