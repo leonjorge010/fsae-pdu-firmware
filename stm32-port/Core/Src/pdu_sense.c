@@ -20,8 +20,10 @@
 #include "main.h"
 #include "pdu_logic.h"
 
-#define SEQ_LEN 5u
-#define SEQ_I_TOTAL 4u
+#define SEQ_LEN ADC_SEQ_LEN
+#define SEQ_I_TOTAL (ADC_SEQ_LEN - 1u)
+_Static_assert(SEQ_LEN == 5u, "ADC sequence is LV, U7 IS, U8 IS, U9 IS, I_TOTAL");
+_Static_assert(SEQ_I_TOTAL < SEQ_LEN, "I_TOTAL index must fit in seq_raw");
 
 static uint32_t last_start_ms;
 static uint32_t convert_start_ms;

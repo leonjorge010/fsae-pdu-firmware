@@ -46,7 +46,7 @@ The ECU side was checked against the team's C6 ECU code (`firmware/ecu`): `State
 | `bspd.h`: `digitalRead(BSPD_FAULT_PIN)` | `pdu_app.c` (`read_bspd_pin_high`), raw pin, active high and fail-safe (100k pull-up on the board); debounced in `pdu_logic.c` (`pdu_logic_set_bspd`); options in `pdu_config.h` |
 | `Serial` prints, `printFrame()` every loop | `debug_uart.c`: optional, non-blocking, status line twice a second on the ST-Link VCP |
 | (none) | `pdu_sense.c`: BTS IS current-sense pins and total LV current (INA186A4, PC5 / ADC1_IN18) read on the ADC (not sent on CAN) |
-| (none) | Status LED heartbeat (PB3), PGOOD (PC1) and BRAKE_PRESSED (PC8) inputs on the debug UART (not sent on CAN) |
+| (none) | Status LED heartbeat (PB3); PGOOD (PC1) and BRAKE_PRESSED (PC8) open-drain inputs with 10k pull-ups, shown on the debug UART (not sent on CAN) |
 
 ## Behavior changes
 

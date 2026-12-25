@@ -130,11 +130,11 @@
 #define STATUS_LED_PORT         GPIOB        /* PB3, push-pull output, heartbeat */
 #define STATUS_LED_PIN          GPIO_PIN_3
 
+/* PGOOD and BRAKE_PRESSED: open-drain outputs with an external 10k
+ * pull-up to 3.3 V, so the internal pull is NONE. */
 #define PGOOD_PORT              GPIOC        /* PC1, input */
 #define PGOOD_PIN               GPIO_PIN_1
 
-/* Brake comparator output: open drain with an external 10k pull-up to
- * 3.3 V, so the internal pull is NONE. */
 #define BRAKE_PRESSED_PORT      GPIOC        /* PC8, input */
 #define BRAKE_PRESSED_PIN       GPIO_PIN_8
 

@@ -35,7 +35,7 @@ Every pin below is **confirmed against PDU schematic Rev 0.2** (2026-12-24). Use
 | Total LV current (INA186A4) | `I_TOTAL` | ADC1_IN18 | PC5 (pin 26) |
 | BSPD fault | `BSPD_FAULT` | GPIO_Input, no pull (100k pull-up fitted on the board; never pull-down) | PC0 |
 | Status LED | `STATUS_LED` | GPIO_Output, low | PB3 |
-| Power good | `PGOOD` | GPIO_Input, no pull | PC1 |
+| Power good | `PGOOD` | GPIO_Input, no pull (open drain, 10k pull-up to 3.3 V fitted on the board) | PC1 |
 | Brake comparator | `BRAKE_PRESSED` | GPIO_Input, no pull (open drain, 10k pull-up to 3.3 V fitted on the board) | PC8 |
 | DRS servo PWM | `DRS_PWM` | TIM3_CH1 (AF1) | PA6 |
 | Debug UART TX / RX (ST-Link VCP) | `DEBUG_UART_TX` / `DEBUG_UART_RX` | USART2_TX / USART2_RX | PA2 / PA3 |

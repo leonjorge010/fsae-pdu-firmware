@@ -18,7 +18,7 @@ See the [top-level README](../README.md) for the CAN protocol, the mapping from 
 | I_TOTAL | PC5 = ADC1_IN18 (pin 26) | INA186A4 on 0.5 mΩ, 100 mV/A, 1k + 10 nF filter |
 | BSPD_FAULT_IN | PC0 (FT_a) | Active high, 100k pull-up on the board, internal pull NONE |
 | Status LED | PB3 | Push-pull output, 1 Hz heartbeat |
-| PGOOD | PC1 | Input, no pull; debug UART only |
+| PGOOD | PC1 | Input, no pull (open drain, 10k pull-up to 3.3 V on the board); debug UART only |
 | BRAKE_PRESSED | PC8 | Input, no pull (open-drain comparator, 10k pull-up to 3.3 V on the board); debug UART only |
 | DRS_PWM | PA6 = TIM3_CH1 (AF1) | 50 Hz servo PWM |
 | Debug UART (ST-Link VCP) | PA2 / PA3 = USART2 (AF1) | 115200 8N1 |

@@ -57,16 +57,21 @@
  * Total LV current (I_TOTAL, ADC1_IN18). Read only; debug UART, not CAN.
  * INA186A4 (gain 200) on a 0.5 mOhm shunt = 100 mV/A into the 12-bit ADC
  * at 3.3 V: I(A) = raw * 33 / 4095, about 33 A full scale.
- * I_TOTAL_ZERO_OFFSET_MV is the amplifier output at zero load, subtracted
- * before scaling. The INA186 output offset can be a few mV (10 mA per mV
- * here), so measure it with every load off and set it per board. Results
- * below zero read as 0.
+ * I_TOTAL_ZERO_OFFSET_MV is the amplifier output at zero load. After the
+ * raw count is scaled to mA, the firmware subtracts 10 mA per offset mV
+ * (100 mV/A). The INA186 output offset can be a few mV, so measure it
+ * with every load off and set it per board. Results below zero read as 0.
  * ------------------------------------------------------------------------- */
 #define I_TOTAL_MV_PER_A        100u    /* 0.5 mOhm x 200 */
 #define I_TOTAL_FULL_SCALE_MA   (ADC_VREF_MV * 1000u / I_TOTAL_MV_PER_A)   /* 33000 */
 #ifndef I_TOTAL_ZERO_OFFSET_MV
 #define I_TOTAL_ZERO_OFFSET_MV  0       /* calibrate on the bench */
 #endif
+
+/* ADC1 sequence length: LV, U7 IS, U8 IS, U9 IS, I_TOTAL. MX_ADC1_Init
+ * and pdu_sense.c both use this so the conversion buffer cannot go out
+ * of bounds if one side is edited alone. */
+#define ADC_SEQ_LEN             5u
 
 /* ADC sequence period (LV, the three BTS IS pins, and I_TOTAL). */
 #define SENSE_PERIOD_MS         10u

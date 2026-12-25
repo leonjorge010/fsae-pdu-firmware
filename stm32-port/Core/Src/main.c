@@ -208,15 +208,15 @@ _Static_assert(ADC_CH_NUM(LV_SENSE_ADC_CHANNEL) < ADC_CH_NUM(U7_IS_ADC_CHANNEL) 
                ADC_CH_NUM(U9_IS_ADC_CHANNEL) < ADC_CH_NUM(I_TOTAL_ADC_CHANNEL),
                "fixed ADC sequencer: channel numbers must ascend in pdu_sense.c read order");
 
-#define ADC_NUM_CONVERSIONS 5u
-
 static void MX_ADC1_Init(void)
 {
     ADC_ChannelConfTypeDef ch = {0};
-    static const uint32_t channels[ADC_NUM_CONVERSIONS] = {
+    static const uint32_t channels[] = {
         LV_SENSE_ADC_CHANNEL, U7_IS_ADC_CHANNEL, U8_IS_ADC_CHANNEL, U9_IS_ADC_CHANNEL,
         I_TOTAL_ADC_CHANNEL,
     };
+    _Static_assert(sizeof(channels) / sizeof(channels[0]) == ADC_SEQ_LEN,
+                   "ADC channel list must match ADC_SEQ_LEN");
 
     hadc1.Instance = ADC1;
     hadc1.Init.ClockPrescaler = ADC_CLOCK_ASYNC_DIV4;   /* 64 MHz / 4 = 16 MHz */
@@ -229,7 +229,7 @@ static void MX_ADC1_Init(void)
     hadc1.Init.ContinuousConvMode = DISABLE;
     /* Ignored by the fixed sequencer (the length is the number of enabled
      * channels); set for clarity. */
-    hadc1.Init.NbrOfConversion = ADC_NUM_CONVERSIONS;
+    hadc1.Init.NbrOfConversion = ADC_SEQ_LEN;
     hadc1.Init.DiscontinuousConvMode = DISABLE;
     hadc1.Init.ExternalTrigConv = ADC_SOFTWARE_START;
     hadc1.Init.ExternalTrigConvEdge = ADC_EXTERNALTRIGCONVEDGE_NONE;
@@ -243,7 +243,7 @@ static void MX_ADC1_Init(void)
         Error_Handler();
     }
 
-    for (uint32_t i = 0; i < ADC_NUM_CONVERSIONS; i++) {
+    for (uint32_t i = 0; i < ADC_SEQ_LEN; i++) {
         ch.Channel = channels[i];
         ch.Rank = ADC_RANK_CHANNEL_NUMBER;
         ch.SamplingTime = ADC_SAMPLINGTIME_COMMON_1;
