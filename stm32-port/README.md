@@ -4,13 +4,32 @@ C firmware for the new PDU board: STM32G0B1RET6 (LQFP64), 8 MHz HSE crystal, int
 
 See the [top-level README](../README.md) for the CAN protocol, the mapping from the Arduino code and the open TODOs. The port is based on `cbu-sae-ev/c6-computer-system` (`firmware/pdu`) by Jacob Santos and Christian Kuklis. The 500 ms CAN timeout assumes `0x541` at 20 Hz, verified against the team's C6 ECU (`SendPDUControl` every 50 ms via `TIMER_CAN_SEND_MS`, in every state including ERROR).
 
-> **Pins are placeholders.** Every MCU pin is in `Core/Inc/board_pins.h` and marked TODO, because the schematic is not finished. The build prints a warning until `BOARD_PINS_CONFIRMED` is defined. Do not flash a real board until the pins have been checked against the final schematic.
+> **Pins confirmed against schematic Rev 0.2.** Every MCU pin is in `Core/Inc/board_pins.h` and was checked against PDU schematic Rev 0.2 (2026-12-24). The Makefile defines `BOARD_PINS_CONFIRMED` by default; `make BOARD_DEFS=` builds without it, and `main.c` then prints a warning. If a later schematic revision moves a pin, update `board_pins.h` and `CUBEMX.md` together.
+
+## Pins (schematic Rev 0.2)
+
+| Function | Pin | Notes |
+|---|---|---|
+| FDCAN1 RX / TX | PD0 / PD1 | AF3, TCAN1044 (STB hardwired to GND) |
+| BTS IN (SW_EN): pump, radiator fan, brake light, buzzer, battery fan, spare | PB0, PB1, PB11, PA7, PB14, PC6 | Push-pull outputs, low at boot. Buzzer PA7 = TIM14_CH1 (AF4) with `BUZZER_PASSIVE_PWM = 1` |
+| BTS DEN / DSEL: U7, U8, U9 | PB2 / PB10, PB12 / PB13, PC7 / PC9 | DEN high, DSEL low at boot |
+| LV_SENSE | PA0 = ADC1_IN0 | 100k/20k divider (/6) |
+| ISENSE1-3 (U7, U8, U9 IS) | PA1 = IN1, PA4 = IN4, PA5 = IN5 | 1.2 kΩ to GND |
+| I_TOTAL | PC5 = ADC1_IN18 (pin 26) | INA186A4 on 0.5 mΩ, 100 mV/A, 1k + 10 nF filter |
+| BSPD_FAULT_IN | PC0 (FT_a) | Active high, 100k pull-up on the board, internal pull NONE |
+| Status LED | PB3 | Push-pull output, 1 Hz heartbeat |
+| PGOOD | PC1 | Input, no pull (open drain, 10k pull-up to 3.3 V on the board); debug UART only |
+| BRAKE_PRESSED | PC8 | Input, no pull (open-drain comparator, 10k pull-up to 3.3 V on the board); debug UART only |
+| DRS_PWM | PA6 = TIM3_CH1 (AF1) | 50 Hz servo PWM |
+| Debug UART (ST-Link VCP) | PA2 / PA3 = USART2 (AF1) | 115200 8N1 |
+| Reserved: harness UART | PB6 / PB7 = USART1 (AF0) | Not configured; protocol undefined |
+| SWD, HSE, NRST | PA13 / PA14, PF0 / PF1, PF2 | Keep free |
 
 ## Layout
 
 | Path | What it is |
 |---|---|
-| `Core/Inc/board_pins.h` | Every MCU pin (TODO placeholders) |
+| `Core/Inc/board_pins.h` | Every MCU pin (confirmed against schematic Rev 0.2) |
 | `Core/Inc/pdu_config.h` | CAN IDs and bit timing, thresholds, timings, buzzer/DRS/BSPD options |
 | `Core/Src/main.c` | Clock tree and peripheral init (CubeMX style), calls the app |
 | `Core/Src/stm32g0xx_hal_msp.c` | Peripheral clocks and pin muxing |
@@ -18,7 +37,7 @@ See the [top-level README](../README.md) for the CAN protocol, the mapping from 
 | `Core/Src/pdu_app.c` | Main loop: CAN in, sensors, outputs, CAN out, debug print |
 | `Core/Src/pdu_logic.c` | Hardware-independent behavior (unit-tested on the PC) |
 | `Core/Src/pdu_can.c` | FDCAN1: 0x541 filter, RX, TX, bus-off recovery |
-| `Core/Src/pdu_sense.c` | Non-blocking ADC: LV divider and BTS IS pins |
+| `Core/Src/pdu_sense.c` | Non-blocking ADC: LV divider, BTS IS pins and total current |
 | `Core/Src/debug_uart.c` | Optional non-blocking debug output on the ST-Link VCP |
 | `Core/Src/syscalls.c` | Minimal C library stubs |
 | `STM32G0B1RETX_FLASH.ld` | Linker script (512 KB flash, 144 KB SRAM) |
@@ -42,6 +61,8 @@ make test              # host unit tests of the PDU logic
 ```bash
 make EXTRA_DEFS="-DBUZZER_PASSIVE_PWM=1"
 make EXTRA_DEFS="-DDEBUG_UART_ENABLE=0"
+make EXTRA_DEFS="-DI_TOTAL_ZERO_OFFSET_MV=4"
+make BOARD_DEFS=        # without BOARD_PINS_CONFIRMED (prints a warning)
 ```
 
 ## Flashing (SWD, ST-Link)
@@ -52,11 +73,23 @@ make EXTRA_DEFS="-DDEBUG_UART_ENABLE=0"
 
 ## Debug output
 
-With `DEBUG_UART_ENABLE = 1` (default) the firmware prints a status line twice a second on the ST-Link virtual COM port at 115200 8N1: control byte, CAN timeout, LV voltage and fault, BSPD (debounced and raw pin), every output, CAN bus-off, and each BTS channel's IS voltage, load current, and fault flag. Output goes through a ring buffer drained by the UART interrupt; if the buffer is full the text is dropped, so nothing ever waits on serial and the board runs the same with or without a terminal attached. A 1 s independent watchdog is refreshed every main-loop pass and does not run while the debugger is halted.
+With `DEBUG_UART_ENABLE = 1` (default) the firmware prints a status line twice a second on the ST-Link virtual COM port at 115200 8N1: control byte, CAN timeout, LV voltage and fault, BSPD (debounced and raw pin), every output, CAN bus-off, each BTS channel's IS voltage, load current, and fault flag, and a third line with the total LV current, the raw PGOOD and BRAKE_PRESSED pin levels:
+
+```
+  I_total=1233mA(raw=153) pgood=1 brake_pressed=0
+```
+
+Output goes through a ring buffer drained by the UART interrupt; if the buffer is full the text is dropped, so nothing ever waits on serial and the board runs the same with or without a terminal attached. A 1 s independent watchdog is refreshed every main-loop pass and does not run while the debugger is halted. The status LED on PB3 toggles every 500 ms (`STATUS_LED_TOGGLE_MS`), a 1 Hz heartbeat that stops if the main loop hangs.
+
+## Total current (I_TOTAL)
+
+An INA186A4 (gain 200) across a 0.5 mΩ shunt gives 100 mV/A on PC5 (ADC1_IN18), behind a 1k + 10 nF RC filter, so it uses the same 160.5-cycle sample time as the other channels. `I(A) = raw * 33 / 4095`, about 33 A full scale (`pdu_itotal_raw_to_ma`). The amplifier can have a few mV of output offset at zero current, which is 10 mA per mV here. Measure the debug reading with every load off and set `I_TOTAL_ZERO_OFFSET_MV` (default 0, in `pdu_config.h` or `make EXTRA_DEFS="-DI_TOTAL_ZERO_OFFSET_MV=<mV>"`); readings below zero after the offset show as 0. The value is on the debug UART only; PDU_DATA bytes 4-7 stay 0.
+
+IN18 cannot go in the STM32G0's "fully configurable" ADC sequencer (its rank fields hold channels 0-14 only), so ADC1 uses the fixed sequencer, which converts in channel-number order: IN0 LV, IN1 U7, IN4 U8, IN5 U9, IN18 I_TOTAL. That is the order `pdu_sense.c` reads them in, and a `_Static_assert` in `main.c` keeps it that way.
 
 ## BSPD input
 
-The BSPD fault input is fail-safe: active high, with a 100k pull-up to 3.3 V fitted on every PDU board (bench and car) on the MCU side of the 10k series resistor and BAT54S clamp, and the MCU's internal pull always NONE. There is never a pull-down, external or internal, and no internal pull-up option: in parallel with the fitted 100k, the internal pull-up would put a healthy low at about 1.10 V worst case (25 kΩ minimum), above VIL max (0.99 V), so a good BSPD could read as a fault. The 100k alone gives 0.30 V. Defining `BSPD_INTERNAL_PULLUP` is a build error. An optional 10 nF from the pin to GND is recommended fitted. The pin must be 5 V-tolerant (FT), because the clamp lets it sit near 3.5 V on a fault. Placeholder PC0 is FT_a on the STM32G0B1. An unplugged BSPD cable reads high = fault, so the ECU goes to ERROR and the car will not drive.
+The BSPD fault input is fail-safe: active high, with a 100k pull-up to 3.3 V fitted on every PDU board (bench and car) on the MCU side of the 10k series resistor and BAT54S clamp, and the MCU's internal pull always NONE. There is never a pull-down, external or internal, and no internal pull-up option: in parallel with the fitted 100k, the internal pull-up would put a healthy low at about 1.10 V worst case (25 kΩ minimum), above VIL max (0.99 V), so a good BSPD could read as a fault. The 100k alone gives 0.30 V. Defining `BSPD_INTERNAL_PULLUP` is a build error. An optional 10 nF from the pin to GND is recommended fitted. The pin must be 5 V-tolerant (FT), because the clamp lets it sit near 3.5 V on a fault. PC0 is FT_a on the STM32G0B1. An unplugged BSPD cable reads high = fault, so the ECU goes to ERROR and the car will not drive.
 
 **Debounce.** The pin is read on every main-loop pass; the loop never blocks, so that is many samples per 1 ms tick. PDU_DATA byte 3 is set only after the pin has read high continuously for `BSPD_DEBOUNCE_MS` (default 20 ms, build error outside 1-50 ms; 19-20 ms in practice because of the 1 ms tick). Any low reading restarts the timer and clears byte 3 at once. The fault starts clear at boot. The debug line shows the debounced value and the raw pin as `bspd=<debounced>(pin=<raw>)`.
 
@@ -69,7 +102,7 @@ Details are in the top-level README (behavior change 3) and `pdu_config.h`.
 
 ## How the build was checked
 
-- `make` with `arm-none-eabi-gcc` 13.2.1 against the pinned ST sources: links with no warnings except the intentional placeholder-pin warning. RAM 4120 B (2.79%), FLASH 19192 B (3.66%).
-- Also built with `-DBUZZER_PASSIVE_PWM=1` (same placeholder-pin warning). With `-DBOARD_PINS_CONFIRMED -Werror`: the default sources, passive PWM, and passive PWM together with debug UART off and `-DBTS_U7_CH0_KILIS=5400`. The default build's only warning is the unconfirmed-pin warning in `board_pins.h`. `-DBSPD_FAULT_ACTIVE_HIGH=0`, `-DBSPD_INPUT_PULL=...`, any `-DBSPD_INTERNAL_PULLUP` and `BSPD_DEBOUNCE_MS` outside 1-50 stop the build with an `#error`, as intended.
-- `make test` passes: protocol bytes, LV scaling and hysteresis, cooling stagger and the 500 ms fail-safe (DRS closed, buzzer off, brake held, cooling on, including across the 32-bit tick wrap), buzzer off at boot and following bit 1 (other bits do not sound it), forced off on timeout while the stored bit stays set, resumed when CAN returns with the bit set (including a second timeout and a frame exactly on the 500 ms deadline, across the tick wrap), the BTS current conversion and 3.1 V fault threshold, and the BSPD debounce (clear at boot, a high glitch shorter than the debounce is not reported, sustained high reported exactly at the threshold, a low reading clears at once and restarts the timer, also across the tick wrap; also passes with `BSPD_DEBOUNCE_MS` at 1 and 50).
-- Not run on hardware yet: the board is not built, and the pins are placeholders.
+- `make` with `arm-none-eabi-gcc` 13.2.1 against the pinned ST sources (`BOARD_PINS_CONFIRMED` defined by default): links with no warnings. RAM 4128 B (2.80%), FLASH 19524 B (3.72%).
+- Also built with `make EXTRA_DEFS="-DBOARD_PINS_CONFIRMED -Werror"` (same result), with `-DBUZZER_PASSIVE_PWM=1 -Werror`, and with passive PWM, debug UART off and `-DI_TOTAL_ZERO_OFFSET_MV=4` with `-Werror`. `make BOARD_DEFS=` builds with only the unconfirmed-pin warning from `main.c`. `-DBSPD_FAULT_ACTIVE_HIGH=0`, `-DBSPD_INPUT_PULL=...`, any `-DBSPD_INTERNAL_PULLUP` and `BSPD_DEBOUNCE_MS` outside 1-50 stop the build with an `#error`, as intended.
+- `make test` passes: protocol bytes, LV scaling and hysteresis, cooling stagger and the 500 ms fail-safe (DRS closed, buzzer off, brake held, cooling on, including across the 32-bit tick wrap), buzzer off at boot and following bit 1 (other bits do not sound it), forced off on timeout while the stored bit stays set, resumed when CAN returns with the bit set (including a second timeout and a frame exactly on the 500 ms deadline, across the tick wrap), the BTS current conversion and 3.1 V fault threshold, the I_TOTAL scaling (33 A full scale, zero-offset subtraction, clamp at 0), and the BSPD debounce (clear at boot, a high glitch shorter than the debounce is not reported, sustained high reported exactly at the threshold, a low reading clears at once and restarts the timer, also across the tick wrap; also passes with `BSPD_DEBOUNCE_MS` at 1 and 50).
+- Not run on hardware yet. The pins are confirmed against schematic Rev 0.2, but no board has been flashed.

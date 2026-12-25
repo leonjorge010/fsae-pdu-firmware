@@ -1,6 +1,6 @@
 # Generating the STM32CubeMX / STM32CubeIDE project
 
-This folder has no `.ioc` file. CubeMX could not be run where this port was written (it needs an ST account download and a GUI), so a hand-written `.ioc` could not be checked, and one that opens with wrong or silently changed settings is worse than none. The pins are not final yet either. The Makefile build does not need CubeMX at all.
+This folder has no `.ioc` file. CubeMX could not be run where this port was written (it needs an ST account download and a GUI), so a hand-written `.ioc` could not be checked, and one that opens with wrong or silently changed settings is worse than none. The Makefile build does not need CubeMX at all.
 
 The steps below give exactly the settings the firmware expects, so a CubeIDE project generated from them matches `Core/Src/main.c` and `Core/Src/stm32g0xx_hal_msp.c`.
 
@@ -12,9 +12,9 @@ The steps below give exactly the settings the firmware expects, so a CubeIDE pro
 
 ## 2. Pinout
 
-Every pin is a **TODO placeholder** until the schematic is finished. Use the pins from `Core/Inc/board_pins.h`, give each one the label shown (same name as the define without `_PORT`/`_PIN`), and update `board_pins.h` and CubeMX together whenever a pin changes. The BSPD fault input must go on a 5 V-tolerant (FT) pin (see the BSPD note below).
+Every pin below is **confirmed against PDU schematic Rev 0.2** (2026-12-24). Use the pins from `Core/Inc/board_pins.h`, give each one the label shown (same name as the define without `_PORT`/`_PIN`), and update `board_pins.h` and CubeMX together if a later schematic revision moves a pin. The BSPD fault input must stay on a 5 V-tolerant (FT) pin (see the BSPD note below).
 
-| Function | Label | Mode | Placeholder in `board_pins.h` |
+| Function | Label | Mode | Pin (schematic Rev 0.2) |
 |---|---|---|---|
 | SWD (ST-Link, STDC14) | - | SYS > Debug: Serial Wire | PA13 / PA14 |
 | 8 MHz HSE crystal | - | RCC > HSE: Crystal/Ceramic Resonator | PF0 / PF1 |
@@ -32,15 +32,21 @@ Every pin is a **TODO placeholder** until the schematic is finished. Use the pin
 | U7 IS | `U7_IS` | ADC1_IN1 | PA1 |
 | U8 IS | `U8_IS` | ADC1_IN4 | PA4 |
 | U9 IS | `U9_IS` | ADC1_IN5 | PA5 |
+| Total LV current (INA186A4) | `I_TOTAL` | ADC1_IN18 | PC5 (pin 26) |
 | BSPD fault | `BSPD_FAULT` | GPIO_Input, no pull (100k pull-up fitted on the board; never pull-down) | PC0 |
-| DRS servo PWM | `DRS_PWM` | TIM3_CH1 | PA6 |
+| Status LED | `STATUS_LED` | GPIO_Output, low | PB3 |
+| Power good | `PGOOD` | GPIO_Input, no pull (open drain, 10k pull-up to 3.3 V fitted on the board) | PC1 |
+| Brake comparator | `BRAKE_PRESSED` | GPIO_Input, no pull (open drain, 10k pull-up to 3.3 V fitted on the board) | PC8 |
+| DRS servo PWM | `DRS_PWM` | TIM3_CH1 (AF1) | PA6 |
 | Debug UART TX / RX (ST-Link VCP) | `DEBUG_UART_TX` / `DEBUG_UART_RX` | USART2_TX / USART2_RX | PA2 / PA3 |
 
 The TCAN1044 STB pin is hardwired to GND (always normal mode). Do not assign an MCU pin to it.
 
+PB6 / PB7 are reserved for USART1 (AF0) for the wiring-harness UART. Its protocol is not defined yet, so leave both pins unassigned in CubeMX for now.
+
 Load outputs (pump, fans, brake, buzzer, spare) and every DSEL pin: push-pull, no pull, low speed, initial level **Low**. Every DEN pin: same settings, initial level **High** (current sense enabled, DSEL on channel 0).
 
-BSPD fault input: GPIO pull = **No pull-up and no pull-down**. Every board has a 100k pull-up to 3.3 V fitted on the MCU side of the 10k series resistor and BAT54S clamp (plus an optional 10 nF to GND, recommended fitted), so a disconnected BSPD cable reads high, which is a fault (fail-safe). When choosing the final pin, use a **5 V-tolerant (FT) pin**: the clamp lets the input sit near 3.5 V on a fault. Placeholder PC0 is FT_a on the STM32G0B1 (LQFP64 pin 13), so it meets that rule. Debouncing is in firmware (`BSPD_DEBOUNCE_MS`); do not add an EXTI or input filter in CubeMX. Never pick "Pull-up": in parallel with the fitted 100k, a healthy low can sit at about 1.1 V, above VIL (see `pdu_config.h`). Never pick "Pull-down": against the 100k pull-up it holds an unplugged input low, which reads as healthy.
+BSPD fault input: GPIO pull = **No pull-up and no pull-down**. Every board has a 100k pull-up to 3.3 V fitted on the MCU side of the 10k series resistor and BAT54S clamp (plus an optional 10 nF to GND, recommended fitted), so a disconnected BSPD cable reads high, which is a fault (fail-safe). The pin must be **5 V-tolerant (FT)**: the clamp lets the input sit near 3.5 V on a fault. PC0 is FT_a on the STM32G0B1 (LQFP64 pin 13), so it meets that rule. Debouncing is in firmware (`BSPD_DEBOUNCE_MS`); do not add an EXTI or input filter in CubeMX. Never pick "Pull-up": in parallel with the fitted 100k, a healthy low can sit at about 1.1 V, above VIL (see `pdu_config.h`). Never pick "Pull-down": against the 100k pull-up it holds an unplugged input low, which reads as healthy.
 
 ## 3. System core
 
@@ -86,7 +92,7 @@ The 0x541 filter, global reject and `HAL_FDCAN_Start` are done in `pdu_can_start
 | Clock prescaler | Asynchronous clock mode divided by 4 (16 MHz) |
 | Resolution | 12 bits |
 | Data alignment | Right |
-| Sequencer | Sequencer set to fully configurable |
+| Sequencer | **Sequencer not fully configurable** (scan direction forward) |
 | Continuous / discontinuous conversion | Disabled / Disabled |
 | DMA continuous requests | Disabled |
 | End of conversion selection | End of single conversion |
@@ -96,11 +102,11 @@ The 0x541 filter, global reject and `HAL_FDCAN_Start` are done in `pdu_can_start
 | Sampling time common 1 and 2 | **160.5 cycles** (longest) |
 | Oversampling | Disabled |
 | Trigger frequency mode | High frequency |
-| Number of conversions | 4 |
+| Number of conversions | 5 (in this mode, the number of enabled channels) |
 | External trigger | Regular conversion launched by software |
-| Rank 1 / 2 / 3 / 4 | LV_SENSE / U7_IS / U8_IS / U9_IS channel, sampling time common 1 |
+| Channels (conversion order 1-5) | IN0 LV_SENSE / IN1 U7_IS / IN4 U8_IS / IN5 U9_IS / IN18 I_TOTAL, each sampling time common 1 |
 
-Rank order matters: `pdu_sense.c` expects LV first, then U7, U8, U9.
+Order matters: `pdu_sense.c` expects LV first, then U7, U8, U9, then I_TOTAL fifth. The "fully configurable" sequencer cannot be used: its rank fields only hold channels 0-14, so IN18 (I_TOTAL) does not fit. The fixed sequencer converts the enabled channels in ascending channel number, which gives exactly that order. `main.c` has a `_Static_assert` that fails the build if a pin change breaks it. The 160.5-cycle sample time also suits the 1k + 10 nF RC filter on I_TOTAL.
 
 **TIM3** (DRS servo, 50 Hz): Channel 1 = PWM Generation CH1, prescaler 63 (1 MHz, 1 tick = 1 us), counter up, period 19999, auto-reload preload Enable, PWM mode 1, pulse 1000, polarity High.
 
@@ -113,6 +119,7 @@ Rank order matters: `pdu_sense.c` expects LV first, then U7, U8, U9.
 ## 6. Project manager
 
 - Toolchain/IDE: STM32CubeIDE.
+- After generating, add `BOARD_PINS_CONFIRMED` under Project > Properties > C/C++ Build > Settings > MCU GCC Compiler > Preprocessor > Define symbols (the Makefile defines it by default; without it `main.c` prints a warning).
 - Code generator: leave "Generate peripheral initialization as a pair of .c/.h files" **off** (keeps the single `main.c` layout used here) and keep "Keep User Code when re-generating" on.
 
 ## 7. After generating

@@ -1,10 +1,13 @@
 /*
- * pdu_sense.c - ADC1 sequencing for the LV divider and BTS IS pins.
+ * pdu_sense.c - ADC1 sequencing for the LV divider, the BTS IS pins and
+ * the total-current sense amplifier.
  *
  * Every SENSE_PERIOD_MS one software-triggered sequence converts
- * LV, U7 IS, U8 IS, U9 IS (ranks 1-4, set up in MX_ADC1_Init). Auto-wait
- * mode holds each conversion until the previous result has been read, so
- * results are collected across main-loop passes without blocking.
+ * LV, U7 IS, U8 IS, U9 IS, I_TOTAL (ranks 1-5, set up in MX_ADC1_Init).
+ * The fixed sequencer orders them by channel number (0, 1, 4, 5, 18), see
+ * board_pins.h. Auto-wait mode holds each conversion until the previous
+ * result has been read, so results are collected across main-loop passes
+ * without blocking.
  *
  * Each BTS has one IS pin shared by its two channels; DSEL picks the
  * channel. DSEL flips after every sequence. A conversion does not start
@@ -17,7 +20,10 @@
 #include "main.h"
 #include "pdu_logic.h"
 
-#define SEQ_LEN 4u
+#define SEQ_LEN ADC_SEQ_LEN
+#define SEQ_I_TOTAL (ADC_SEQ_LEN - 1u)
+_Static_assert(SEQ_LEN == 5u, "ADC sequence is LV, U7 IS, U8 IS, U9 IS, I_TOTAL");
+_Static_assert(SEQ_I_TOTAL < SEQ_LEN, "I_TOTAL index must fit in seq_raw");
 
 static uint32_t last_start_ms;
 static uint32_t convert_start_ms;
@@ -31,6 +37,7 @@ static uint8_t  lv_hist_pos;
 
 static uint8_t         dsel_channel;
 static pdu_bts_sense_t bts;
+static uint16_t        itotal_raw;
 
 static const uint32_t bts_kilis[BTS_COUNT][2] = {
     { BTS_U7_CH0_KILIS, BTS_U7_CH1_KILIS },
@@ -175,6 +182,7 @@ bool pdu_sense_poll(uint32_t now_ms)
     converting = false;
     store_lv();
     store_bts();
+    itotal_raw = seq_raw[SEQ_I_TOTAL];
     return true;
 }
 
@@ -193,4 +201,9 @@ uint16_t pdu_sense_lv_raw(void)
 const pdu_bts_sense_t *pdu_sense_bts(void)
 {
     return &bts;
+}
+
+uint16_t pdu_sense_itotal_raw(void)
+{
+    return itotal_raw;
 }

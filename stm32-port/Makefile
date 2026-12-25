@@ -7,7 +7,11 @@
 #   make clean
 #
 # Pass extra defines with EXTRA_DEFS, for example
-#   make EXTRA_DEFS="-DBOARD_PINS_CONFIRMED"
+#   make EXTRA_DEFS="-DBUZZER_PASSIVE_PWM=1"
+#
+# board_pins.h is confirmed against PDU schematic Rev 0.2, so BOARD_DEFS
+# defines BOARD_PINS_CONFIRMED by default. `make BOARD_DEFS=` builds
+# without it (main.c then warns).
 
 TARGET    := pdu
 BUILD_DIR := build
@@ -51,7 +55,8 @@ ASM_SRCS := $(DRIVERS)/CMSIS/Device/ST/STM32G0xx/Source/Templates/gcc/startup_st
 LDSCRIPT := STM32G0B1RETX_FLASH.ld
 
 MCU  := -mcpu=cortex-m0plus -mthumb
-DEFS := -DUSE_HAL_DRIVER -DSTM32G0B1xx $(EXTRA_DEFS)
+BOARD_DEFS ?= -DBOARD_PINS_CONFIRMED
+DEFS := -DUSE_HAL_DRIVER -DSTM32G0B1xx $(BOARD_DEFS) $(EXTRA_DEFS)
 INCS := \
   -ICore/Inc \
   -I$(DRIVERS)/STM32G0xx_HAL_Driver/Inc \

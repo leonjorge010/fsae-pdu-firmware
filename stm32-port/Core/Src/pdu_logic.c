@@ -135,6 +135,19 @@ pdu_bts_is_t pdu_bts_from_mv(uint16_t is_mv, uint32_t kilis)
     return reading;
 }
 
+uint32_t pdu_itotal_raw_to_ma(uint16_t raw, int32_t zero_offset_mv)
+{
+    if (raw > ADC_FULL_SCALE) {
+        raw = ADC_FULL_SCALE;
+    }
+    /* raw * 33000 mA / 4095, rounded to nearest. */
+    const int32_t ma = (int32_t)(((uint32_t)raw * I_TOTAL_FULL_SCALE_MA + ADC_FULL_SCALE / 2u) /
+                                 ADC_FULL_SCALE);
+    const int32_t offset_ma = zero_offset_mv * 1000 / (int32_t)I_TOTAL_MV_PER_A;
+    const int32_t net = ma - offset_ma;
+    return (net > 0) ? (uint32_t)net : 0u;
+}
+
 void pdu_logic_pack_data(const pdu_logic_t *s, uint8_t out[8])
 {
     out[0] = (uint8_t)(s->lv_cv & 0xFFu);

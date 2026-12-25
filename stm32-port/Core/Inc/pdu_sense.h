@@ -1,6 +1,6 @@
 /*
- * pdu_sense.h - non-blocking ADC sampling of the LV divider and the BTS IS
- * current-sense pins.
+ * pdu_sense.h - non-blocking ADC sampling of the LV divider, the BTS IS
+ * current-sense pins and the total-current sense amplifier.
  */
 #ifndef PDU_SENSE_H
 #define PDU_SENSE_H
@@ -30,5 +30,8 @@ bool pdu_sense_poll(uint32_t now_ms);
 uint16_t pdu_sense_lv_raw(void);
 
 const pdu_bts_sense_t *pdu_sense_bts(void);
+
+/* Latest raw 12-bit I_TOTAL reading (0 until the first sequence). */
+uint16_t pdu_sense_itotal_raw(void);
 
 #endif /* PDU_SENSE_H */
