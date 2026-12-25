@@ -15,7 +15,7 @@
 #include "pdu_app.h"
 
 #ifndef BOARD_PINS_CONFIRMED
-#warning "board_pins.h: pin assignments are TODO placeholders, not the final schematic"
+#warning "BOARD_PINS_CONFIRMED is not defined: board_pins.h matches schematic Rev 0.2; the Makefile defines it, add it to other build systems"
 #endif
 /* USER CODE END Includes */
 
@@ -172,35 +172,64 @@ static void MX_GPIO_Init(void)
     init.Mode = GPIO_MODE_INPUT;
     init.Pull = BSPD_INPUT_PULL;
     HAL_GPIO_Init(BSPD_FAULT_PORT, &init);
+
+    gpio_output(STATUS_LED_PORT, STATUS_LED_PIN, GPIO_PIN_RESET);
+
+    /* PGOOD and BRAKE_PRESSED (open-drain comparator with an external 10k
+     * pull-up to 3.3 V): plain inputs, internal pull NONE. */
+    init.Pin = PGOOD_PIN;
+    init.Mode = GPIO_MODE_INPUT;
+    init.Pull = GPIO_NOPULL;
+    HAL_GPIO_Init(PGOOD_PORT, &init);
+
+    init.Pin = BRAKE_PRESSED_PIN;
+    init.Mode = GPIO_MODE_INPUT;
+    init.Pull = GPIO_NOPULL;
+    HAL_GPIO_Init(BRAKE_PRESSED_PORT, &init);
 }
 
 /*
- * ADC1: 12-bit, software-triggered 4-channel sequence (LV, U7 IS, U8 IS,
- * U9 IS), longest sample time (160.5 cycles) for the high-impedance
- * divider. Auto-wait mode holds each next conversion until the previous
- * result has been read, so the main loop can collect results without
- * blocking and without overruns.
+ * ADC1: 12-bit, software-triggered 5-channel sequence (LV, U7 IS, U8 IS,
+ * U9 IS, I_TOTAL), longest sample time (160.5 cycles) for the
+ * high-impedance divider and the I_TOTAL RC filter (1k + 10 nF).
+ * Auto-wait mode holds each next conversion until the previous result has
+ * been read, so the main loop can collect results without blocking and
+ * without overruns.
+ *
+ * I_TOTAL is ADC1_IN18. The "fully configurable" sequencer only holds
+ * channels 0-14 (4-bit rank fields), so the fixed sequencer is used: it
+ * converts every enabled channel in ascending channel number, which is
+ * the rank order below. The assert keeps it that way.
  */
+#define ADC_CH_NUM(ch) __LL_ADC_CHANNEL_TO_DECIMAL_NB(ch)
+_Static_assert(ADC_CH_NUM(LV_SENSE_ADC_CHANNEL) < ADC_CH_NUM(U7_IS_ADC_CHANNEL) &&
+               ADC_CH_NUM(U7_IS_ADC_CHANNEL) < ADC_CH_NUM(U8_IS_ADC_CHANNEL) &&
+               ADC_CH_NUM(U8_IS_ADC_CHANNEL) < ADC_CH_NUM(U9_IS_ADC_CHANNEL) &&
+               ADC_CH_NUM(U9_IS_ADC_CHANNEL) < ADC_CH_NUM(I_TOTAL_ADC_CHANNEL),
+               "fixed ADC sequencer: channel numbers must ascend in pdu_sense.c read order");
+
+#define ADC_NUM_CONVERSIONS 5u
+
 static void MX_ADC1_Init(void)
 {
     ADC_ChannelConfTypeDef ch = {0};
-    static const uint32_t channels[4] = {
+    static const uint32_t channels[ADC_NUM_CONVERSIONS] = {
         LV_SENSE_ADC_CHANNEL, U7_IS_ADC_CHANNEL, U8_IS_ADC_CHANNEL, U9_IS_ADC_CHANNEL,
-    };
-    static const uint32_t ranks[4] = {
-        ADC_REGULAR_RANK_1, ADC_REGULAR_RANK_2, ADC_REGULAR_RANK_3, ADC_REGULAR_RANK_4,
+        I_TOTAL_ADC_CHANNEL,
     };
 
     hadc1.Instance = ADC1;
     hadc1.Init.ClockPrescaler = ADC_CLOCK_ASYNC_DIV4;   /* 64 MHz / 4 = 16 MHz */
     hadc1.Init.Resolution = ADC_RESOLUTION_12B;
     hadc1.Init.DataAlign = ADC_DATAALIGN_RIGHT;
-    hadc1.Init.ScanConvMode = ADC_SCAN_ENABLE;
+    hadc1.Init.ScanConvMode = ADC_SCAN_SEQ_FIXED;
     hadc1.Init.EOCSelection = ADC_EOC_SINGLE_CONV;
     hadc1.Init.LowPowerAutoWait = ENABLE;
     hadc1.Init.LowPowerAutoPowerOff = DISABLE;
     hadc1.Init.ContinuousConvMode = DISABLE;
-    hadc1.Init.NbrOfConversion = 4;
+    /* Ignored by the fixed sequencer (the length is the number of enabled
+     * channels); set for clarity. */
+    hadc1.Init.NbrOfConversion = ADC_NUM_CONVERSIONS;
     hadc1.Init.DiscontinuousConvMode = DISABLE;
     hadc1.Init.ExternalTrigConv = ADC_SOFTWARE_START;
     hadc1.Init.ExternalTrigConvEdge = ADC_EXTERNALTRIGCONVEDGE_NONE;
@@ -214,9 +243,9 @@ static void MX_ADC1_Init(void)
         Error_Handler();
     }
 
-    for (uint32_t i = 0; i < 4u; i++) {
+    for (uint32_t i = 0; i < ADC_NUM_CONVERSIONS; i++) {
         ch.Channel = channels[i];
-        ch.Rank = ranks[i];
+        ch.Rank = ADC_RANK_CHANNEL_NUMBER;
         ch.SamplingTime = ADC_SAMPLINGTIME_COMMON_1;
         if (HAL_ADC_ConfigChannel(&hadc1, &ch) != HAL_OK) {
             Error_Handler();

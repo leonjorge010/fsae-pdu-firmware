@@ -297,6 +297,27 @@ static void test_bts_current(void)
     CHECK(!r.fault && r.load_ma == 670u);
 }
 
+static void test_itotal_current(void)
+{
+    CHECK(I_TOTAL_MV_PER_A == 100u);
+    CHECK(I_TOTAL_FULL_SCALE_MA == 33000u);
+    CHECK(I_TOTAL_ZERO_OFFSET_MV == 0);
+
+    /* I(A) = raw * 33 / 4095 */
+    CHECK(pdu_itotal_raw_to_ma(0, 0) == 0u);
+    CHECK(pdu_itotal_raw_to_ma(4095, 0) == 33000u);
+    CHECK(pdu_itotal_raw_to_ma(2048, 0) == 16504u);  /* 16504.03 mA */
+    CHECK(pdu_itotal_raw_to_ma(124, 0) == 999u);     /* 99.9 mV = 0.999 A */
+    CHECK(pdu_itotal_raw_to_ma(1241, 0) == 10001u);  /* 1.0001 V = 10.001 A */
+    CHECK(pdu_itotal_raw_to_ma(5000, 0) == 33000u);  /* clamped */
+
+    /* Zero offset: 10 mA per mV at 100 mV/A, never below 0. */
+    CHECK(pdu_itotal_raw_to_ma(1241, 5) == 9951u);
+    CHECK(pdu_itotal_raw_to_ma(1241, -3) == 10031u);
+    CHECK(pdu_itotal_raw_to_ma(4, 5) == 0u);          /* 32 mA - 50 mA */
+    CHECK(pdu_itotal_raw_to_ma(0, -3) == 30u);
+}
+
 static void test_timeout_drs_buzzer_brake(uint32_t t0)
 {
     pdu_logic_t s;
@@ -425,6 +446,7 @@ int main(void)
     test_buzzer_timeout_forces_off(0);
     test_buzzer_timeout_forces_off(0xFFFFFF00u);    /* across the 32-bit tick wrap */
     test_bts_current();
+    test_itotal_current();
     test_timeout_drs_buzzer_brake(0);
     test_timeout_drs_buzzer_brake(0xFFFFFF00u);
     test_timeout_brake_off(0);

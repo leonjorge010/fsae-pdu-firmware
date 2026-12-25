@@ -53,7 +53,22 @@
 #define LV_FAULT_CLEAR_CV       1180u   /* fault clears above 11.80 V */
 #define LV_AVERAGE_SAMPLES      8u      /* moving average over 8 ADC sequences */
 
-/* ADC sequence period (LV + the three BTS IS pins). */
+/* ---------------------------------------------------------------------------
+ * Total LV current (I_TOTAL, ADC1_IN18). Read only; debug UART, not CAN.
+ * INA186A4 (gain 200) on a 0.5 mOhm shunt = 100 mV/A into the 12-bit ADC
+ * at 3.3 V: I(A) = raw * 33 / 4095, about 33 A full scale.
+ * I_TOTAL_ZERO_OFFSET_MV is the amplifier output at zero load, subtracted
+ * before scaling. The INA186 output offset can be a few mV (10 mA per mV
+ * here), so measure it with every load off and set it per board. Results
+ * below zero read as 0.
+ * ------------------------------------------------------------------------- */
+#define I_TOTAL_MV_PER_A        100u    /* 0.5 mOhm x 200 */
+#define I_TOTAL_FULL_SCALE_MA   (ADC_VREF_MV * 1000u / I_TOTAL_MV_PER_A)   /* 33000 */
+#ifndef I_TOTAL_ZERO_OFFSET_MV
+#define I_TOTAL_ZERO_OFFSET_MV  0       /* calibrate on the bench */
+#endif
+
+/* ADC sequence period (LV, the three BTS IS pins, and I_TOTAL). */
 #define SENSE_PERIOD_MS         10u
 /* If one sequence never finishes, drop it and try again. */
 #define ADC_SEQUENCE_TIMEOUT_MS 20u
@@ -216,5 +231,9 @@
 #define DEBUG_UART_BAUD         115200u
 #define DEBUG_UART_BUFFER_SIZE  512u
 #define DEBUG_PRINT_PERIOD_MS   500u
+
+/* Status LED heartbeat: toggled every STATUS_LED_TOGGLE_MS, so 500 ms
+ * gives a 1 Hz blink while the main loop is running. */
+#define STATUS_LED_TOGGLE_MS    500u
 
 #endif /* PDU_CONFIG_H */

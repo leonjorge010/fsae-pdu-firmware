@@ -79,4 +79,9 @@ typedef struct {
 
 pdu_bts_is_t pdu_bts_from_mv(uint16_t is_mv, uint32_t kilis);
 
+/* Total LV current in mA from a raw 12-bit I_TOTAL reading:
+ * raw * 33 A / 4095, minus zero_offset_mv (10 mA per mV at 100 mV/A),
+ * clamped at 0. Pass I_TOTAL_ZERO_OFFSET_MV. Not sent on CAN. */
+uint32_t pdu_itotal_raw_to_ma(uint16_t raw, int32_t zero_offset_mv);
+
 #endif /* PDU_LOGIC_H */

@@ -42,6 +42,7 @@ void HAL_ADC_MspInit(ADC_HandleTypeDef *hadc)
         analog_pin(U7_IS_PORT, U7_IS_PIN);
         analog_pin(U8_IS_PORT, U8_IS_PIN);
         analog_pin(U9_IS_PORT, U9_IS_PIN);
+        analog_pin(I_TOTAL_PORT, I_TOTAL_PIN);
     }
 }
 

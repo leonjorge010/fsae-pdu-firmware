@@ -15,6 +15,7 @@
 static pdu_logic_t pdu;
 static uint32_t last_data_tx_ms;
 static uint32_t last_debug_ms;
+static uint32_t last_led_ms;
 
 /* Raw pin, active high (pdu_config.h): the board's 100k pull-up makes an
  * unplugged cable read high = fault. pdu_logic_set_bspd debounces it. */
@@ -144,6 +145,12 @@ static void debug_report(uint32_t now)
                  (unsigned)bts->fault[BTS_U9][0],
                  bts->is_mv[BTS_U9][1], (unsigned long)bts->load_ma[BTS_U9][1],
                  (unsigned)bts->fault[BTS_U9][1]);
+    const uint16_t itotal_raw = pdu_sense_itotal_raw();
+    debug_printf("  I_total=%lumA(raw=%u) pgood=%u brake_pressed=%u\r\n",
+                 (unsigned long)pdu_itotal_raw_to_ma(itotal_raw, I_TOTAL_ZERO_OFFSET_MV),
+                 itotal_raw,
+                 HAL_GPIO_ReadPin(PGOOD_PORT, PGOOD_PIN) == GPIO_PIN_SET,
+                 HAL_GPIO_ReadPin(BRAKE_PRESSED_PORT, BRAKE_PRESSED_PIN) == GPIO_PIN_SET);
 #else
     (void)now;
 #endif
@@ -165,11 +172,12 @@ void pdu_app_init(void)
 
     last_data_tx_ms = now;
     last_debug_ms = now;
+    last_led_ms = now;
     debug_printf("\r\nPDU STM32G0B1 start (pins: %s)\r\n",
 #ifdef BOARD_PINS_CONFIRMED
-                 "confirmed"
+                 "confirmed, schematic Rev 0.2"
 #else
-                 "PLACEHOLDER"
+                 "UNCONFIRMED"
 #endif
     );
 }
@@ -206,5 +214,10 @@ void pdu_app_run(void)
     if ((uint32_t)(now - last_debug_ms) >= DEBUG_PRINT_PERIOD_MS) {
         last_debug_ms = now;
         debug_report(now);
+    }
+
+    if ((uint32_t)(now - last_led_ms) >= STATUS_LED_TOGGLE_MS) {
+        last_led_ms = now;
+        HAL_GPIO_TogglePin(STATUS_LED_PORT, STATUS_LED_PIN);
     }
 }
