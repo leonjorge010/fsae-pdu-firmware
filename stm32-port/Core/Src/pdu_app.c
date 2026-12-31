@@ -175,7 +175,7 @@ void pdu_app_init(void)
     last_led_ms = now;
     debug_printf("\r\nPDU STM32G0B1 start (pins: %s)\r\n",
 #ifdef BOARD_PINS_CONFIRMED
-                 "confirmed, schematic Rev 0.2"
+                 "confirmed, schematic 2026-12-28"
 #else
                  "UNCONFIRMED"
 #endif
