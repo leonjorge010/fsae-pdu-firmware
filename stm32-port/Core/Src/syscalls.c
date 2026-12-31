@@ -1,7 +1,7 @@
 /*
  * syscalls.c - minimal newlib stubs. The firmware has no file system and
- * does its own non-blocking UART output (debug_uart.c), so these only need
- * to exist for the C library to link.
+ * does its own non-blocking UART output (debug_uart.c, harness_uart.c), so
+ * these only need to exist for the C library to link.
  */
 #include <errno.h>
 #include <sys/stat.h>

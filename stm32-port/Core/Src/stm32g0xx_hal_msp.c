@@ -79,4 +79,14 @@ void HAL_UART_MspInit(UART_HandleTypeDef *huart)
         HAL_NVIC_SetPriority(DEBUG_UART_IRQn, 3, 0);
         HAL_NVIC_EnableIRQ(DEBUG_UART_IRQn);
     }
+#if HARNESS_UART_ENABLE
+    if (huart->Instance == HARNESS_UART) {
+        HARNESS_UART_CLK_ENABLE();
+        af_pin(HARNESS_UART_TX_PORT, HARNESS_UART_TX_PIN, HARNESS_UART_AF);
+        /* Unused input: analog, so a floating harness wire cannot toggle it. */
+        analog_pin(HARNESS_UART_RX_PORT, HARNESS_UART_RX_PIN);
+        HAL_NVIC_SetPriority(HARNESS_UART_IRQn, 3, 0);
+        HAL_NVIC_EnableIRQ(HARNESS_UART_IRQn);
+    }
+#endif
 }

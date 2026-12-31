@@ -3,32 +3,21 @@
  */
 #include "debug_uart.h"
 
-#if DEBUG_UART_ENABLE
+#if DEBUG_PRINT_ENABLE
 
 #include <stdarg.h>
 #include <stdio.h>
 
+#include "harness_uart.h"
 #include "main.h"
 
+#if DEBUG_UART_ENABLE
 static uint8_t tx_buf[DEBUG_UART_BUFFER_SIZE];
-static volatile uint32_t tx_head;   /* written by debug_printf */
+static volatile uint32_t tx_head;   /* written by debug_uart_write */
 static volatile uint32_t tx_tail;   /* written by the IRQ */
 
-void debug_printf(const char *fmt, ...)
+static void debug_uart_write(const char *line, int n)
 {
-    char line[128];
-    va_list args;
-
-    va_start(args, fmt);
-    int n = vsnprintf(line, sizeof(line), fmt, args);
-    va_end(args);
-    if (n <= 0) {
-        return;
-    }
-    if ((size_t)n >= sizeof(line)) {
-        n = (int)sizeof(line) - 1;
-    }
-
     const uint32_t used = tx_head - tx_tail;
     if ((uint32_t)n > DEBUG_UART_BUFFER_SIZE - used) {
         return;   /* no room: drop the whole line rather than block */
@@ -68,5 +57,27 @@ void debug_uart_irq_handler(void)
     /* Receive is unused; clear error flags so they cannot latch. */
     uart->ICR = USART_ICR_ORECF | USART_ICR_FECF | USART_ICR_NECF | USART_ICR_PECF;
 }
-
 #endif /* DEBUG_UART_ENABLE */
+
+void debug_printf(const char *fmt, ...)
+{
+    char line[128];
+    va_list args;
+
+    va_start(args, fmt);
+    int n = vsnprintf(line, sizeof(line), fmt, args);
+    va_end(args);
+    if (n <= 0) {
+        return;
+    }
+    if ((size_t)n >= sizeof(line)) {
+        n = (int)sizeof(line) - 1;
+    }
+
+#if DEBUG_UART_ENABLE
+    debug_uart_write(line, n);
+#endif
+    harness_uart_write(line, n);
+}
+
+#endif /* DEBUG_PRINT_ENABLE */

@@ -2,16 +2,16 @@
 #
 #   ./tools/fetch_hal.sh     # once: download the pinned STM32CubeG0 sources
 #   make                     # build build/pdu.elf, .hex and .bin
-#   make test                # host unit tests of the PDU logic (gcc)
+#   make test                # host unit tests: PDU logic, UART consoles (gcc)
 #   make flash               # program over SWD with STM32CubeProgrammer
 #   make clean
 #
 # Pass extra defines with EXTRA_DEFS, for example
 #   make EXTRA_DEFS="-DBUZZER_PASSIVE_PWM=1"
 #
-# board_pins.h is confirmed against PDU schematic Rev 0.2, so BOARD_DEFS
-# defines BOARD_PINS_CONFIRMED by default. `make BOARD_DEFS=` builds
-# without it (main.c then warns).
+# board_pins.h is confirmed against the PDU schematic dated 2026-12-28
+# (Rev 0.1 label), so BOARD_DEFS defines BOARD_PINS_CONFIRMED by default.
+# `make BOARD_DEFS=` builds without it (main.c then warns).
 
 TARGET    := pdu
 BUILD_DIR := build
@@ -110,11 +110,22 @@ $(BUILD_DIR)/%.bin: $(BUILD_DIR)/%.elf
 $(BUILD_DIR)/app $(BUILD_DIR)/hal $(BUILD_DIR)/test:
 	mkdir -p $@
 
-# Host-side unit tests of the hardware-independent logic.
+# Host-side unit tests: the hardware-independent logic, then both UART
+# drivers against a fake USART, once per DEBUG:HARNESS enable combination.
+# tests/stubs comes first so its main.h replaces the HAL one.
+UART_TEST_CONFIGS := 1:1 1:0 0:1 0:0
+
 test: | $(BUILD_DIR)/test
 	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -ICore/Inc \
 	  tests/test_pdu_logic.c Core/Src/pdu_logic.c -o $(BUILD_DIR)/test/test_pdu_logic
 	./$(BUILD_DIR)/test/test_pdu_logic
+	set -e; for cfg in $(UART_TEST_CONFIGS); do \
+	  $(HOST_CC) -std=c11 -Wall -Wextra -Werror -Itests/stubs -ICore/Inc \
+	    -DDEBUG_UART_ENABLE=$${cfg%:*} -DHARNESS_UART_ENABLE=$${cfg#*:} \
+	    tests/test_uart_console.c Core/Src/debug_uart.c Core/Src/harness_uart.c \
+	    -o $(BUILD_DIR)/test/test_uart_console; \
+	  ./$(BUILD_DIR)/test/test_uart_console; \
+	done
 
 # Program over SWD (ST-Link, STDC14) with STM32CubeProgrammer's CLI.
 flash: all
