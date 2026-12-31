@@ -39,10 +39,12 @@ Every pin below is **confirmed against PDU schematic Rev 0.2** (2026-12-24). Use
 | Brake comparator | `BRAKE_PRESSED` | GPIO_Input, no pull (open drain, 10k pull-up to 3.3 V fitted on the board) | PC8 |
 | DRS servo PWM | `DRS_PWM` | TIM3_CH1 (AF1) | PA6 |
 | Debug UART TX / RX (ST-Link VCP) | `DEBUG_UART_TX` / `DEBUG_UART_RX` | USART2_TX / USART2_RX | PA2 / PA3 |
+| Harness console TX (J1 pin 1, net HARNESS_UART_TX) | `HARNESS_UART_TX` | USART1_TX (AF0) | PB6 |
+| Harness console RX (J1 pin 16, net HARNESS_UART_RX) | `HARNESS_UART_RX` | GPIO_Analog, no pull (receiver not used) | PB7 |
 
 The TCAN1044 STB pin is hardwired to GND (always normal mode). Do not assign an MCU pin to it.
 
-PB6 / PB7 are reserved for USART1 (AF0) for the wiring-harness UART. Its protocol is not defined yet, so leave both pins unassigned in CubeMX for now.
+PB6 / PB7 go to J1 through 1k resistors (previously nets USB_TXD / USB_RXD). The harness console only transmits, so PB7 stays analog. If CubeMX insists on assigning PB7 as USART1_RX, that is harmless as long as the USART1 data direction is Transmit Only. With `HARNESS_UART_ENABLE = 0`, leave USART1 and both pins unassigned.
 
 Load outputs (pump, fans, brake, buzzer, spare) and every DSEL pin: push-pull, no pull, low speed, initial level **Low**. Every DEN pin: same settings, initial level **High** (current sense enabled, DSEL on channel 0).
 
@@ -114,6 +116,8 @@ Order matters: `pdu_sense.c` expects LV first, then U7, U8, U9, then I_TOTAL fif
 
 **USART2** (debug output to the ST-Link VCP): Asynchronous, 115200 baud, 8 bits, no parity, 1 stop bit, no flow control. NVIC: enable "USART2 + LPUART2 global interrupt", priority 3.
 
+**USART1** (read-only harness console on J1, only with `HARNESS_UART_ENABLE = 1`): Asynchronous, 115200 baud, 8 bits, no parity, 1 stop bit, no flow control, **Data Direction = Transmit Only**. No DMA. NVIC: enable "USART1 global interrupt", priority 3. Do not enable the receiver or call any `HAL_UART_Receive` function on it.
+
 **IWDG:** leave it off in CubeMX. `main.c` starts it (prescaler /32, reload 999, about 1 s at the 32 kHz LSI, window disabled), refreshes it every loop, and freezes it while the debugger is halted. A second CubeMX init would fight that.
 
 ## 6. Project manager
@@ -125,8 +129,8 @@ Order matters: `pdu_sense.c` expects LV first, then U7, U8, U9, then I_TOTAL fif
 ## 7. After generating
 
 1. Copy these files from this folder into the generated project:
-   - `Core/Inc`: `board_pins.h`, `pdu_config.h`, `pdu_logic.h`, `pdu_app.h`, `pdu_can.h`, `pdu_sense.h`, `debug_uart.h`
-   - `Core/Src`: `pdu_logic.c`, `pdu_app.c`, `pdu_can.c`, `pdu_sense.c`, `debug_uart.c`
+   - `Core/Inc`: `board_pins.h`, `pdu_config.h`, `pdu_logic.h`, `pdu_app.h`, `pdu_can.h`, `pdu_sense.h`, `debug_uart.h`, `harness_uart.h`
+   - `Core/Src`: `pdu_logic.c`, `pdu_app.c`, `pdu_can.c`, `pdu_sense.c`, `debug_uart.c`, `harness_uart.c`
 2. The firmware names its handles by role. Map them to CubeMX's names in `main.h`, inside `USER CODE BEGIN EM`:
 
    ```c
@@ -135,14 +139,16 @@ Order matters: `pdu_sense.c` expects LV first, then U7, U8, U9, then I_TOTAL fif
    extern ADC_HandleTypeDef   hadc1;
    extern FDCAN_HandleTypeDef hfdcan1;
    extern TIM_HandleTypeDef   htim3;
+   extern UART_HandleTypeDef  huart1;
    extern UART_HandleTypeDef  huart2;
    #define htim_drs    htim3
    #define huart_debug huart2
+   #define huart_harness huart1
    /* only with BUZZER_PASSIVE_PWM = 1: */
    /* extern TIM_HandleTypeDef htim14; #define htim_buzzer htim14 */
    ```
 
-   and make sure the generated `hadc1`, `hfdcan1`, `htim3`, `huart2` definitions in `main.c` are not `static`.
+   and make sure the generated `hadc1`, `hfdcan1`, `htim3`, `huart1`, `huart2` definitions in `main.c` are not `static`.
 3. In the generated `main.c`: `#include "pdu_app.h"` in `USER CODE BEGIN Includes`, call `pdu_app_init();` in `USER CODE BEGIN 2` and `pdu_app_run();` in `USER CODE BEGIN 3`. Add `HAL_ADCEx_Calibration_Start(&hadc1);` in `USER CODE BEGIN ADC1_Init 2`.
-4. In the generated `stm32g0xx_it.c`, inside `USART2_LPUART2_IRQHandler`, call `debug_uart_irq_handler();` in `USER CODE BEGIN USART2_LPUART2_IRQn 0` and `return;` before the generated `HAL_UART_IRQHandler` call (the debug output does its own non-blocking transmit). Add `#include "debug_uart.h"` in its includes section.
+4. In the generated `stm32g0xx_it.c`, inside `USART2_LPUART2_IRQHandler`, call `debug_uart_irq_handler();` in `USER CODE BEGIN USART2_LPUART2_IRQn 0` and `return;` before the generated `HAL_UART_IRQHandler` call (the debug output does its own non-blocking transmit). Do the same in `USART1_IRQHandler` with `harness_uart_irq_handler();`. Add `#include "debug_uart.h"` and `#include "harness_uart.h"` in its includes section. The generated `MX_USART1_UART_Init` calls `Error_Handler()` if init fails; the Makefile build instead disables `USART1_IRQn` and carries on, so the console can never stop the PDU. Make the same change there.
 5. Build, then compare the result against the Makefile build in this folder.

@@ -18,11 +18,12 @@ See the [top-level README](../README.md) for the CAN protocol, the mapping from 
 | I_TOTAL | PC5 = ADC1_IN18 (pin 26) | INA186A4 on 0.5 mΩ, 100 mV/A, 1k + 10 nF filter |
 | BSPD_FAULT_IN | PC0 (FT_a) | Active high, 100k pull-up on the board, internal pull NONE |
 | Status LED | PB3 | Push-pull output, 1 Hz heartbeat |
-| PGOOD | PC1 | Input, no pull (open drain, 10k pull-up to 3.3 V on the board); debug UART only |
-| BRAKE_PRESSED | PC8 | Input, no pull (open-drain comparator, 10k pull-up to 3.3 V on the board); debug UART only |
+| PGOOD | PC1 | Input, no pull (open drain, 10k pull-up to 3.3 V on the board); debug output only |
+| BRAKE_PRESSED | PC8 | Input, no pull (open-drain comparator, 10k pull-up to 3.3 V on the board); debug output only |
 | DRS_PWM | PA6 = TIM3_CH1 (AF1) | 50 Hz servo PWM |
 | Debug UART (ST-Link VCP) | PA2 / PA3 = USART2 (AF1) | 115200 8N1 |
-| Reserved: harness UART | PB6 / PB7 = USART1 (AF0) | Not configured; protocol undefined |
+| HARNESS_UART_TX (was USB_TXD) | PB6 = USART1_TX (AF0) | 1k to J1 pin 1. Read-only console, 115200 8N1, 3.3 V TTL |
+| HARNESS_UART_RX (was USB_RXD) | PB7 (USART1_RX on AF0, not used) | 1k to J1 pin 16. Receiver off, pin held in analog mode |
 | SWD, HSE, NRST | PA13 / PA14, PF0 / PF1, PF2 | Keep free |
 
 ## Layout
@@ -33,15 +34,17 @@ See the [top-level README](../README.md) for the CAN protocol, the mapping from 
 | `Core/Inc/pdu_config.h` | CAN IDs and bit timing, thresholds, timings, buzzer/DRS/BSPD options |
 | `Core/Src/main.c` | Clock tree and peripheral init (CubeMX style), calls the app |
 | `Core/Src/stm32g0xx_hal_msp.c` | Peripheral clocks and pin muxing |
-| `Core/Src/stm32g0xx_it.c` | Interrupt handlers (SysTick, debug UART) |
+| `Core/Src/stm32g0xx_it.c` | Interrupt handlers (SysTick, debug UART, harness UART) |
 | `Core/Src/pdu_app.c` | Main loop: CAN in, sensors, outputs, CAN out, debug print |
 | `Core/Src/pdu_logic.c` | Hardware-independent behavior (unit-tested on the PC) |
 | `Core/Src/pdu_can.c` | FDCAN1: 0x541 filter, RX, TX, bus-off recovery |
 | `Core/Src/pdu_sense.c` | Non-blocking ADC: LV divider, BTS IS pins and total current |
-| `Core/Src/debug_uart.c` | Optional non-blocking debug output on the ST-Link VCP |
+| `Core/Src/debug_uart.c` | `debug_printf` and the optional non-blocking debug output on the ST-Link VCP |
+| `Core/Src/harness_uart.c` | Optional transmit-only copy of the debug output on J1 (USART1) |
 | `Core/Src/syscalls.c` | Minimal C library stubs |
 | `STM32G0B1RETX_FLASH.ld` | Linker script (512 KB flash, 144 KB SRAM) |
 | `tests/test_pdu_logic.c` | Host unit tests for `pdu_logic.c` |
+| `tests/test_uart_console.c`, `tests/stubs/` | Host unit tests for `debug_uart.c` and `harness_uart.c` against a fake USART |
 | `tools/fetch_hal.sh` | Downloads the pinned ST HAL/CMSIS sources into `Drivers/` |
 | `CUBEMX.md` | Exact CubeMX settings to generate a matching CubeIDE project |
 
@@ -53,14 +56,15 @@ Needs `arm-none-eabi-gcc` (tested with 13.2.1, the Ubuntu `gcc-arm-none-eabi` pa
 cd stm32-port
 ./tools/fetch_hal.sh   # once: STM32CubeG0 HAL v1.4.7, CMSIS device v1.4.5, CMSIS core 5.9.0
 make                   # build/pdu.elf, build/pdu.hex, build/pdu.bin
-make test              # host unit tests of the PDU logic
+make test              # host unit tests: PDU logic and the UART consoles
 ```
 
 `Drivers/` and `build/` are git-ignored. Options in `pdu_config.h` and `board_pins.h` that are wrapped in `#ifndef` can be overridden without editing files, for example:
 
 ```bash
 make EXTRA_DEFS="-DBUZZER_PASSIVE_PWM=1"
-make EXTRA_DEFS="-DDEBUG_UART_ENABLE=0"
+make EXTRA_DEFS="-DDEBUG_UART_ENABLE=0"      # no ST-Link VCP output
+make EXTRA_DEFS="-DHARNESS_UART_ENABLE=0"    # no harness console
 make EXTRA_DEFS="-DI_TOTAL_ZERO_OFFSET_MV=4"
 make BOARD_DEFS=        # without BOARD_PINS_CONFIRMED (prints a warning)
 ```
@@ -81,9 +85,39 @@ With `DEBUG_UART_ENABLE = 1` (default) the firmware prints a status line twice a
 
 Output goes through a ring buffer drained by the UART interrupt; if the buffer is full the text is dropped, so nothing ever waits on serial and the board runs the same with or without a terminal attached. A 1 s independent watchdog is refreshed every main-loop pass and does not run while the debugger is halted. The status LED on PB3 toggles every 500 ms (`STATUS_LED_TOGGLE_MS`), a 1 Hz heartbeat that stops if the main loop hangs.
 
+## Reading the harness console
+
+With `HARNESS_UART_ENABLE = 1` (default) every line above is also sent on USART1, which is wired to the main harness connector J1, so the PDU can be read without an ST-Link.
+
+Use a **3.3 V** USB-serial adapter. The signals are raw 3.3 V TTL through 1k resistors: do not connect a 5 V or RS-232 adapter.
+
+| Adapter | PDU | |
+|---|---|---|
+| RX | J1 pin 1 (`HARNESS_UART_TX`, PB6) | Required |
+| GND | PDU ground | Required |
+| TX | J1 pin 16 (`HARNESS_UART_RX`, PB7) | Optional, ignored by the PDU |
+| VCC | Leave unconnected | |
+
+Open the port at **115200 baud, 8N1, no flow control**, for example `picocom -b 115200 /dev/ttyUSB0`. The three status lines arrive every 500 ms; the start banner only appears at power-up or reset. Example (made-up values):
+
+```
+t=12500 ctrl=0x05 lv=12.84V lvf=0 bspd=0(pin=0) out[pump=1 rad=1 bat=1 brake=1 buzz=0 drs=0] can=ok
+  IS mV/mA/flt U7[812 3687 0][640 2906 0] U8[537 299 0][0 0 0] U9[455 2066 0][0 0 0]
+  I_total=9243mA(raw=1147) pgood=1 brake_pressed=1
+```
+
+- `ctrl=0x05` is the last PDU_CONTROL byte 0. `(timeout)` after it means no 0x541 frame for 500 ms and the fail-safe is active; without it, CAN control is active.
+- `can=ok` or `can=BUS-OFF` is the state of the CAN controller, not of ECU traffic.
+- `lv` / `lvf` are the battery voltage and low-voltage fault, `bspd` the debounced fault and raw pin.
+- Each `[mV mA fault]` is one channel: U7 pump, radiator fan; U8 brake light, buzzer; U9 battery fan, spare.
+
+**The console is transmit-only and control stays on CAN.** There are no commands. The USART1 receiver is never enabled and PB7 is held in analog mode, so nothing sent to J1 pin 16, including noise and framing or overrun errors, can reach the firmware. Transmit uses its own 512-byte ring buffer drained by the USART1 interrupt. The UART has no handshake, so it sends the same way with the cable unplugged, floating or connected. A line that does not fit is dropped whole, and neither port can cost the other a line. If USART1 fails to initialize, the PDU runs on without the console.
+
+`HARNESS_UART_ENABLE = 0` removes all of it and leaves PB6 and PB7 in their reset state. It is independent of `DEBUG_UART_ENABLE`.
+
 ## Total current (I_TOTAL)
 
-An INA186A4 (gain 200) across a 0.5 mΩ shunt gives 100 mV/A on PC5 (ADC1_IN18), behind a 1k + 10 nF RC filter, so it uses the same 160.5-cycle sample time as the other channels. `I(A) = raw * 33 / 4095`, about 33 A full scale (`pdu_itotal_raw_to_ma`). The amplifier can have a few mV of output offset at zero current, which is 10 mA per mV here. Measure the debug reading with every load off and set `I_TOTAL_ZERO_OFFSET_MV` (default 0, in `pdu_config.h` or `make EXTRA_DEFS="-DI_TOTAL_ZERO_OFFSET_MV=<mV>"`); readings below zero after the offset show as 0. The value is on the debug UART only; PDU_DATA bytes 4-7 stay 0.
+An INA186A4 (gain 200) across a 0.5 mΩ shunt gives 100 mV/A on PC5 (ADC1_IN18), behind a 1k + 10 nF RC filter, so it uses the same 160.5-cycle sample time as the other channels. `I(A) = raw * 33 / 4095`, about 33 A full scale (`pdu_itotal_raw_to_ma`). The amplifier can have a few mV of output offset at zero current, which is 10 mA per mV here. Measure the debug reading with every load off and set `I_TOTAL_ZERO_OFFSET_MV` (default 0, in `pdu_config.h` or `make EXTRA_DEFS="-DI_TOTAL_ZERO_OFFSET_MV=<mV>"`); readings below zero after the offset show as 0. The value is in the debug output only; PDU_DATA bytes 4-7 stay 0.
 
 IN18 cannot go in the STM32G0's "fully configurable" ADC sequencer (its rank fields hold channels 0-14 only), so ADC1 uses the fixed sequencer, which converts in channel-number order: IN0 LV, IN1 U7, IN4 U8, IN5 U9, IN18 I_TOTAL. That is the order `pdu_sense.c` reads them in, and a `_Static_assert` in `main.c` keeps it that way.
 
@@ -102,7 +136,7 @@ Details are in the top-level README (behavior change 3) and `pdu_config.h`.
 
 ## How the build was checked
 
-- `make` with `arm-none-eabi-gcc` 13.2.1 against the pinned ST sources (`BOARD_PINS_CONFIRMED` defined by default): links with no warnings. RAM 4128 B (2.80%), FLASH 19524 B (3.72%).
-- Also built with `make EXTRA_DEFS="-DBOARD_PINS_CONFIRMED -Werror"` (same result), with `-DBUZZER_PASSIVE_PWM=1 -Werror`, and with passive PWM, debug UART off and `-DI_TOTAL_ZERO_OFFSET_MV=4` with `-Werror`. `make BOARD_DEFS=` builds with only the unconfirmed-pin warning from `main.c`. `-DBSPD_FAULT_ACTIVE_HIGH=0`, `-DBSPD_INPUT_PULL=...`, any `-DBSPD_INTERNAL_PULLUP` and `BSPD_DEBOUNCE_MS` outside 1-50 stop the build with an `#error`, as intended.
-- `make test` passes: protocol bytes, LV scaling and hysteresis, cooling stagger and the 500 ms fail-safe (DRS closed, buzzer off, brake held, cooling on, including across the 32-bit tick wrap), buzzer off at boot and following bit 1 (other bits do not sound it), forced off on timeout while the stored bit stays set, resumed when CAN returns with the bit set (including a second timeout and a frame exactly on the 500 ms deadline, across the tick wrap), the BTS current conversion and 3.1 V fault threshold, the I_TOTAL scaling (33 A full scale, zero-offset subtraction, clamp at 0), and the BSPD debounce (clear at boot, a high glitch shorter than the debounce is not reported, sustained high reported exactly at the threshold, a low reading clears at once and restarts the timer, also across the tick wrap; also passes with `BSPD_DEBOUNCE_MS` at 1 and 50).
+- `make` with `arm-none-eabi-gcc` 13.2.1 against the pinned ST sources (`BOARD_PINS_CONFIRMED` defined by default): links with no warnings. RAM 4800 B (3.26%), FLASH 19864 B (3.79%). With `-DHARNESS_UART_ENABLE=0`: RAM 4128 B, FLASH 19524 B, the same as before the harness console was added.
+- Also built with `make EXTRA_DEFS="-DBOARD_PINS_CONFIRMED -Werror"` (same result), with each on/off combination of `DEBUG_UART_ENABLE` and `HARNESS_UART_ENABLE` and `-Werror`, with `-DBUZZER_PASSIVE_PWM=1 -Werror`, and with passive PWM, debug UART off and `-DI_TOTAL_ZERO_OFFSET_MV=4` with `-Werror`. `make BOARD_DEFS=` builds with only the unconfirmed-pin warning from `main.c`. `-DBSPD_FAULT_ACTIVE_HIGH=0`, `-DBSPD_INPUT_PULL=...`, any `-DBSPD_INTERNAL_PULLUP` and `BSPD_DEBOUNCE_MS` outside 1-50 stop the build with an `#error`, as intended.
+- `make test` passes: protocol bytes, LV scaling and hysteresis, cooling stagger and the 500 ms fail-safe (DRS closed, buzzer off, brake held, cooling on, including across the 32-bit tick wrap), buzzer off at boot and following bit 1 (other bits do not sound it), forced off on timeout while the stored bit stays set, resumed when CAN returns with the bit set (including a second timeout and a frame exactly on the 500 ms deadline, across the tick wrap), the BTS current conversion and 3.1 V fault threshold, the I_TOTAL scaling (33 A full scale, zero-offset subtraction, clamp at 0), and the BSPD debounce (clear at boot, a high glitch shorter than the debounce is not reported, sustained high reported exactly at the threshold, a low reading clears at once and restarts the timer, also across the tick wrap; also passes with `BSPD_DEBOUNCE_MS` at 1 and 50). It then runs both UART drivers against a fake USART, in all four enable combinations: identical lines on both ports, ring wrap, whole lines dropped when the buffer is full with a transmitter that never drains, a stuck port not affecting the other, and received bytes and ORE/NE/FE/PE flags having no effect on the harness port.
 - Not run on hardware yet. The pins are confirmed against schematic Rev 0.2, but no board has been flashed.
