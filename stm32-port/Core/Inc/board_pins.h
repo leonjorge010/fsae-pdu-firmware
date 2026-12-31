@@ -3,8 +3,9 @@
  *
  * Target: STM32G0B1RET6 (LQFP64).
  *
- * All pin assignments below are confirmed against PDU schematic Rev 0.2
- * (2026-12-24). If a pin changes in a later revision, update it here AND in
+ * All pin assignments below are confirmed against the PDU schematic dated
+ * 2026-12-28 (Rev 0.1 label). "net" in a comment is the schematic net name;
+ * the C names differ. If a pin changes in a later revision, update it here AND in
  * the CubeMX configuration (see stm32-port/CUBEMX.md). The Makefile defines
  * BOARD_PINS_CONFIRMED by default; a build without it (for example
  * `make BOARD_DEFS=`) prints a warning in main.c.
@@ -22,9 +23,9 @@
 /* ---------------------------------------------------------------------------
  * CAN: internal FDCAN1 (classic mode) -> TCAN1044 transceiver
  * ------------------------------------------------------------------------- */
-#define CAN_RX_PORT             GPIOD        /* PD0, confirmed Rev 0.2 */
+#define CAN_RX_PORT             GPIOD        /* PD0, confirmed */
 #define CAN_RX_PIN              GPIO_PIN_0
-#define CAN_TX_PORT             GPIOD        /* PD1, confirmed Rev 0.2 */
+#define CAN_TX_PORT             GPIOD        /* PD1, confirmed */
 #define CAN_TX_PIN              GPIO_PIN_1
 #define CAN_GPIO_AF             GPIO_AF3_FDCAN1
 
@@ -38,21 +39,21 @@
  *   U8 BTS7200-2EPA: IN0 = brake light,  IN1 = buzzer
  *   U9 BTS7008-2EPA: IN0 = battery fan,  IN1 = spare (held off)
  *
- * These are SW_EN1-12 on the schematic, confirmed Rev 0.2.
+ * All confirmed against the schematic.
  * ------------------------------------------------------------------------- */
-#define PUMP_PORT               GPIOB        /* U7 IN0, PB0 */
+#define PUMP_PORT               GPIOB        /* U7 IN0, PB0, net PUMP_EN */
 #define PUMP_PIN                GPIO_PIN_0
-#define RAD_FAN_PORT            GPIOB        /* U7 IN1, PB1 */
+#define RAD_FAN_PORT            GPIOB        /* U7 IN1, PB1, net RADIATOR_FAN_EN */
 #define RAD_FAN_PIN             GPIO_PIN_1
 
-#define BRAKE_LIGHT_PORT        GPIOB        /* U8 IN0, PB11 */
+#define BRAKE_LIGHT_PORT        GPIOB        /* U8 IN0, PB11, net BRAKE_LIGHT_CMD */
 #define BRAKE_LIGHT_PIN         GPIO_PIN_11
-#define BUZZER_PORT             GPIOA        /* U8 IN1, PA7 */
+#define BUZZER_PORT             GPIOA        /* U8 IN1, PA7, net BUZZER_EN */
 #define BUZZER_PIN              GPIO_PIN_7
 
-#define BAT_FAN_PORT            GPIOB        /* U9 IN0, PB14 */
+#define BAT_FAN_PORT            GPIOB        /* U9 IN0, PB14, net BATTERY_FAN_EN */
 #define BAT_FAN_PIN             GPIO_PIN_14
-#define SPARE_OUT_PORT          GPIOC        /* U9 IN1, PC6 */
+#define SPARE_OUT_PORT          GPIOC        /* U9 IN1, PC6, net SPARE_LOAD_EN */
 #define SPARE_OUT_PIN           GPIO_PIN_6
 
 /* Only used when BUZZER_PASSIVE_PWM = 1 (pdu_config.h): the buzzer pin must
@@ -65,17 +66,17 @@
 /* BTS diagnosis pins, MCU-driven GPIO outputs. DEN enables the IS current
  * output (driven high at boot so current sense is on). DSEL picks the
  * channel (driven low at boot, channel 0). */
-#define U7_DEN_PORT             GPIOB        /* PB2 */
+#define U7_DEN_PORT             GPIOB        /* PB2, net COOLING_DIAG_EN */
 #define U7_DEN_PIN              GPIO_PIN_2
-#define U7_DSEL_PORT            GPIOB        /* PB10 */
+#define U7_DSEL_PORT            GPIOB        /* PB10, net COOLING_DIAG_SEL */
 #define U7_DSEL_PIN             GPIO_PIN_10
-#define U8_DEN_PORT             GPIOB        /* PB12 */
+#define U8_DEN_PORT             GPIOB        /* PB12, net AUX_DIAG_EN */
 #define U8_DEN_PIN              GPIO_PIN_12
-#define U8_DSEL_PORT            GPIOB        /* PB13 */
+#define U8_DSEL_PORT            GPIOB        /* PB13, net AUX_DIAG_SEL */
 #define U8_DSEL_PIN             GPIO_PIN_13
-#define U9_DEN_PORT             GPIOC        /* PC7 */
+#define U9_DEN_PORT             GPIOC        /* PC7, net BATT_FAN_DIAG_EN */
 #define U9_DEN_PIN              GPIO_PIN_7
-#define U9_DSEL_PORT            GPIOC        /* PC9 */
+#define U9_DSEL_PORT            GPIOC        /* PC9, net BATT_FAN_DIAG_SEL */
 #define U9_DSEL_PIN             GPIO_PIN_9
 
 /* ---------------------------------------------------------------------------
@@ -91,13 +92,13 @@
 #define LV_SENSE_PIN            GPIO_PIN_0
 #define LV_SENSE_ADC_CHANNEL    ADC_CHANNEL_0
 
-#define U7_IS_PORT              GPIOA        /* ISENSE1, PA1 */
+#define U7_IS_PORT              GPIOA        /* PA1, net COOLING_ISENSE */
 #define U7_IS_PIN               GPIO_PIN_1
 #define U7_IS_ADC_CHANNEL       ADC_CHANNEL_1
-#define U8_IS_PORT              GPIOA        /* ISENSE2, PA4 */
+#define U8_IS_PORT              GPIOA        /* PA4, net AUX_ISENSE */
 #define U8_IS_PIN               GPIO_PIN_4
 #define U8_IS_ADC_CHANNEL       ADC_CHANNEL_4
-#define U9_IS_PORT              GPIOA        /* ISENSE3, PA5 */
+#define U9_IS_PORT              GPIOA        /* PA5, net BATT_FAN_ISENSE */
 #define U9_IS_PIN               GPIO_PIN_5
 #define U9_IS_ADC_CHANNEL       ADC_CHANNEL_5
 
@@ -120,7 +121,7 @@
  * DS13560): 5 V tolerant, with an analog switch that is off in GPIO input
  * mode, so it meets the FT rule.
  * ------------------------------------------------------------------------- */
-#define BSPD_FAULT_PORT         GPIOC        /* BSPD_FAULT_IN, PC0 (FT_a), confirmed Rev 0.2 */
+#define BSPD_FAULT_PORT         GPIOC        /* BSPD_FAULT_IN, PC0 (FT_a), confirmed */
 #define BSPD_FAULT_PIN          GPIO_PIN_0
 
 /* ---------------------------------------------------------------------------
@@ -141,7 +142,7 @@
 /* ---------------------------------------------------------------------------
  * DRS servo PWM (50 Hz timer PWM)
  * ------------------------------------------------------------------------- */
-#define DRS_PWM_PORT            GPIOA        /* DRS_PWM, PA6 = TIM3_CH1 (AF1), confirmed Rev 0.2 */
+#define DRS_PWM_PORT            GPIOA        /* DRS_PWM, PA6 = TIM3_CH1 (AF1), confirmed */
 #define DRS_PWM_PIN             GPIO_PIN_6
 #define DRS_TIM                 TIM3
 #define DRS_TIM_CHANNEL         TIM_CHANNEL_1
@@ -163,10 +164,12 @@
 
 /* ---------------------------------------------------------------------------
  * Harness UART -> J1 (main harness connector), read-only console.
- * 3.3 V TTL, each line through a 1k series resistor. Not RS-232, not 5 V.
+ * 3.3 V TTL, each line through a 1k series resistor. The adapter must use
+ * 3.3 V logic: not RS-232, not 5 V.
  *
  *   PB6 = USART1_TX (AF0), net HARNESS_UART_TX (was USB_TXD) -> J1 pin 1
  *   PB7 = USART1_RX (AF0), net HARNESS_UART_RX (was USB_RXD) <- J1 pin 16
+ *   GND: J1 pin 10 and pins 18-22 (18-22 tied together; pin 17 is no-connect)
  *
  * The console only transmits. The USART receiver stays off and PB7 is kept
  * in analog mode (high impedance, input buffer off) instead of AF0, so a
@@ -177,9 +180,9 @@
 #define HARNESS_UART              USART1
 #define HARNESS_UART_IRQn         USART1_IRQn
 #define HARNESS_UART_CLK_ENABLE() __HAL_RCC_USART1_CLK_ENABLE()
-#define HARNESS_UART_TX_PORT      GPIOB      /* PB6, J1 pin 1 */
+#define HARNESS_UART_TX_PORT      GPIOB      /* PB6, net HARNESS_UART_TX, J1 pin 1 */
 #define HARNESS_UART_TX_PIN       GPIO_PIN_6
-#define HARNESS_UART_RX_PORT      GPIOB      /* PB7, J1 pin 16 */
+#define HARNESS_UART_RX_PORT      GPIOB      /* PB7, net HARNESS_UART_RX, J1 pin 16 */
 #define HARNESS_UART_RX_PIN       GPIO_PIN_7
 #define HARNESS_UART_AF           GPIO_AF0_USART1
 

@@ -4,17 +4,19 @@ C firmware for the new PDU board: STM32G0B1RET6 (LQFP64), 8 MHz HSE crystal, int
 
 See the [top-level README](../README.md) for the CAN protocol, the mapping from the Arduino code and the open TODOs. The port is based on `cbu-sae-ev/c6-computer-system` (`firmware/pdu`) by Jacob Santos and Christian Kuklis. The 500 ms CAN timeout assumes `0x541` at 20 Hz, verified against the team's C6 ECU (`SendPDUControl` every 50 ms via `TIMER_CAN_SEND_MS`, in every state including ERROR).
 
-> **Pins confirmed against schematic Rev 0.2.** Every MCU pin is in `Core/Inc/board_pins.h` and was checked against PDU schematic Rev 0.2 (2026-12-24). The Makefile defines `BOARD_PINS_CONFIRMED` by default; `make BOARD_DEFS=` builds without it, and `main.c` then prints a warning. If a later schematic revision moves a pin, update `board_pins.h` and `CUBEMX.md` together.
+> **Pins confirmed against the schematic dated 2026-12-28 (Rev 0.1 label).** Every MCU pin is in `Core/Inc/board_pins.h` and was checked against that PDU schematic. The Makefile defines `BOARD_PINS_CONFIRMED` by default; `make BOARD_DEFS=` builds without it, and `main.c` then prints a warning. If a later schematic revision moves a pin, update `board_pins.h` and `CUBEMX.md` together.
 
-## Pins (schematic Rev 0.2)
+## Pins (schematic dated 2026-12-28, Rev 0.1 label)
+
+Names in `code` next to a pin are the schematic net names.
 
 | Function | Pin | Notes |
 |---|---|---|
 | FDCAN1 RX / TX | PD0 / PD1 | AF3, TCAN1044 (STB hardwired to GND) |
-| BTS IN (SW_EN): pump, radiator fan, brake light, buzzer, battery fan, spare | PB0, PB1, PB11, PA7, PB14, PC6 | Push-pull outputs, low at boot. Buzzer PA7 = TIM14_CH1 (AF4) with `BUZZER_PASSIVE_PWM = 1` |
-| BTS DEN / DSEL: U7, U8, U9 | PB2 / PB10, PB12 / PB13, PC7 / PC9 | DEN high, DSEL low at boot |
+| BTS IN: pump, radiator fan, brake light, buzzer, battery fan, spare | PB0 `PUMP_EN`, PB1 `RADIATOR_FAN_EN`, PB11 `BRAKE_LIGHT_CMD`, PA7 `BUZZER_EN`, PB14 `BATTERY_FAN_EN`, PC6 `SPARE_LOAD_EN` | Push-pull outputs, low at boot. Buzzer PA7 = TIM14_CH1 (AF4) with `BUZZER_PASSIVE_PWM = 1` |
+| BTS DEN / DSEL: U7, U8, U9 | U7: PB2 `COOLING_DIAG_EN` / PB10 `COOLING_DIAG_SEL`; U8: PB12 `AUX_DIAG_EN` / PB13 `AUX_DIAG_SEL`; U9: PC7 `BATT_FAN_DIAG_EN` / PC9 `BATT_FAN_DIAG_SEL` | DEN high, DSEL low at boot |
 | LV_SENSE | PA0 = ADC1_IN0 | 100k/20k divider (/6) |
-| ISENSE1-3 (U7, U8, U9 IS) | PA1 = IN1, PA4 = IN4, PA5 = IN5 | 1.2 kΩ to GND |
+| Current sense (U7, U8, U9 IS) | PA1 = IN1 `COOLING_ISENSE`, PA4 = IN4 `AUX_ISENSE`, PA5 = IN5 `BATT_FAN_ISENSE` | 1.2 kΩ to GND |
 | I_TOTAL | PC5 = ADC1_IN18 (pin 26) | INA186A4 on 0.5 mΩ, 100 mV/A, 1k + 10 nF filter |
 | BSPD_FAULT_IN | PC0 (FT_a) | Active high, 100k pull-up on the board, internal pull NONE |
 | Status LED | PB3 | Push-pull output, 1 Hz heartbeat |
@@ -22,15 +24,15 @@ See the [top-level README](../README.md) for the CAN protocol, the mapping from 
 | BRAKE_PRESSED | PC8 | Input, no pull (open-drain comparator, 10k pull-up to 3.3 V on the board); debug output only |
 | DRS_PWM | PA6 = TIM3_CH1 (AF1) | 50 Hz servo PWM |
 | Debug UART (ST-Link VCP) | PA2 / PA3 = USART2 (AF1) | 115200 8N1 |
-| HARNESS_UART_TX (was USB_TXD) | PB6 = USART1_TX (AF0) | 1k to J1 pin 1. Read-only console, 115200 8N1, 3.3 V TTL |
-| HARNESS_UART_RX (was USB_RXD) | PB7 (USART1_RX on AF0, not used) | 1k to J1 pin 16. Receiver off, pin held in analog mode |
+| Harness console TX | PB6 = USART1_TX (AF0) `HARNESS_UART_TX` (was `USB_TXD`) | 1k to J1 pin 1. Read-only console, 115200 8N1, 3.3 V TTL |
+| Harness console RX | PB7 (USART1_RX on AF0, not used) `HARNESS_UART_RX` (was `USB_RXD`) | 1k to J1 pin 16. Receiver off, pin held in analog mode |
 | SWD, HSE, NRST | PA13 / PA14, PF0 / PF1, PF2 | Keep free |
 
 ## Layout
 
 | Path | What it is |
 |---|---|
-| `Core/Inc/board_pins.h` | Every MCU pin (confirmed against schematic Rev 0.2) |
+| `Core/Inc/board_pins.h` | Every MCU pin (confirmed against the schematic dated 2026-12-28, Rev 0.1 label) |
 | `Core/Inc/pdu_config.h` | CAN IDs and bit timing, thresholds, timings, buzzer/DRS/BSPD options |
 | `Core/Src/main.c` | Clock tree and peripheral init (CubeMX style), calls the app |
 | `Core/Src/stm32g0xx_hal_msp.c` | Peripheral clocks and pin muxing |
@@ -89,14 +91,16 @@ Output goes through a ring buffer drained by the UART interrupt; if the buffer i
 
 With `HARNESS_UART_ENABLE = 1` (default) every line above is also sent on USART1, which is wired to the main harness connector J1, so the PDU can be read without an ST-Link.
 
-Use a **3.3 V** USB-serial adapter. The signals are raw 3.3 V TTL through 1k resistors: do not connect a 5 V or RS-232 adapter.
+The USB-serial adapter must use **3.3 V logic**. The signals are raw 3.3 V TTL through 1k resistors: do not connect a 5 V or RS-232 adapter.
 
 | Adapter | PDU | |
 |---|---|---|
 | RX | J1 pin 1 (`HARNESS_UART_TX`, PB6) | Required |
-| GND | PDU ground | Required |
+| GND | J1 pin 10, or any of J1 pins 18-22 (all PDU GND) | Required |
 | TX | J1 pin 16 (`HARNESS_UART_RX`, PB7) | Optional, ignored by the PDU |
 | VCC | Leave unconnected | |
+
+J1 pins 18-22 are tied together on the board. Pin 17, next to them, is a no-connect: do not use it as ground.
 
 Open the port at **115200 baud, 8N1, no flow control**, for example `picocom -b 115200 /dev/ttyUSB0`. The three status lines arrive every 500 ms; the start banner only appears at power-up or reset. Example (made-up values):
 
@@ -139,4 +143,4 @@ Details are in the top-level README (behavior change 3) and `pdu_config.h`.
 - `make` with `arm-none-eabi-gcc` 13.2.1 against the pinned ST sources (`BOARD_PINS_CONFIRMED` defined by default): links with no warnings. RAM 4800 B (3.26%), FLASH 19864 B (3.79%). With `-DHARNESS_UART_ENABLE=0`: RAM 4128 B, FLASH 19524 B, the same as before the harness console was added.
 - Also built with `make EXTRA_DEFS="-DBOARD_PINS_CONFIRMED -Werror"` (same result), with each on/off combination of `DEBUG_UART_ENABLE` and `HARNESS_UART_ENABLE` and `-Werror`, with `-DBUZZER_PASSIVE_PWM=1 -Werror`, and with passive PWM, debug UART off and `-DI_TOTAL_ZERO_OFFSET_MV=4` with `-Werror`. `make BOARD_DEFS=` builds with only the unconfirmed-pin warning from `main.c`. `-DBSPD_FAULT_ACTIVE_HIGH=0`, `-DBSPD_INPUT_PULL=...`, any `-DBSPD_INTERNAL_PULLUP` and `BSPD_DEBOUNCE_MS` outside 1-50 stop the build with an `#error`, as intended.
 - `make test` passes: protocol bytes, LV scaling and hysteresis, cooling stagger and the 500 ms fail-safe (DRS closed, buzzer off, brake held, cooling on, including across the 32-bit tick wrap), buzzer off at boot and following bit 1 (other bits do not sound it), forced off on timeout while the stored bit stays set, resumed when CAN returns with the bit set (including a second timeout and a frame exactly on the 500 ms deadline, across the tick wrap), the BTS current conversion and 3.1 V fault threshold, the I_TOTAL scaling (33 A full scale, zero-offset subtraction, clamp at 0), and the BSPD debounce (clear at boot, a high glitch shorter than the debounce is not reported, sustained high reported exactly at the threshold, a low reading clears at once and restarts the timer, also across the tick wrap; also passes with `BSPD_DEBOUNCE_MS` at 1 and 50). It then runs both UART drivers against a fake USART, in all four enable combinations: identical lines on both ports, ring wrap, whole lines dropped when the buffer is full with a transmitter that never drains, a stuck port not affecting the other, and received bytes and ORE/NE/FE/PE flags having no effect on the harness port.
-- Not run on hardware yet. The pins are confirmed against schematic Rev 0.2, but no board has been flashed.
+- Not run on hardware yet. The pins are confirmed against the schematic dated 2026-12-28 (Rev 0.1 label), but no board has been flashed.

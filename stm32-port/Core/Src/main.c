@@ -15,7 +15,7 @@
 #include "pdu_app.h"
 
 #ifndef BOARD_PINS_CONFIRMED
-#warning "BOARD_PINS_CONFIRMED is not defined: board_pins.h matches schematic Rev 0.2; the Makefile defines it, add it to other build systems"
+#warning "BOARD_PINS_CONFIRMED is not defined: board_pins.h matches the schematic dated 2026-12-28 (Rev 0.1 label); the Makefile defines it, add it to other build systems"
 #endif
 /* USER CODE END Includes */
 

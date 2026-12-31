@@ -9,9 +9,9 @@
 # Pass extra defines with EXTRA_DEFS, for example
 #   make EXTRA_DEFS="-DBUZZER_PASSIVE_PWM=1"
 #
-# board_pins.h is confirmed against PDU schematic Rev 0.2, so BOARD_DEFS
-# defines BOARD_PINS_CONFIRMED by default. `make BOARD_DEFS=` builds
-# without it (main.c then warns).
+# board_pins.h is confirmed against the PDU schematic dated 2026-12-28
+# (Rev 0.1 label), so BOARD_DEFS defines BOARD_PINS_CONFIRMED by default.
+# `make BOARD_DEFS=` builds without it (main.c then warns).
 
 TARGET    := pdu
 BUILD_DIR := build
