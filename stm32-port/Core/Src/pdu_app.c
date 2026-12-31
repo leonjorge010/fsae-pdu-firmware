@@ -120,7 +120,7 @@ static void apply_outputs(const pdu_outputs_t *out)
 
 static void debug_report(uint32_t now)
 {
-#if DEBUG_UART_ENABLE
+#if DEBUG_PRINT_ENABLE
     const pdu_bts_sense_t *bts = pdu_sense_bts();
     debug_printf("t=%lu ctrl=0x%02X%s lv=%u.%02uV lvf=%u bspd=%u(pin=%u) "
                  "out[pump=%u rad=%u bat=%u brake=%u buzz=%u drs=%u] can%s\r\n",

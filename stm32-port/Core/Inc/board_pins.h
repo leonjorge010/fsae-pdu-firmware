@@ -125,7 +125,7 @@
 
 /* ---------------------------------------------------------------------------
  * Board status and monitor pins. PGOOD and BRAKE_PRESSED are read for the
- * debug UART only; they are not sent on CAN.
+ * debug output only; they are not sent on CAN.
  * ------------------------------------------------------------------------- */
 #define STATUS_LED_PORT         GPIOB        /* PB3, push-pull output, heartbeat */
 #define STATUS_LED_PIN          GPIO_PIN_3
@@ -161,8 +161,26 @@
 #define DEBUG_UART_RX_PIN       GPIO_PIN_3
 #define DEBUG_UART_AF           GPIO_AF1_USART2
 
-/* Reserved, not configured: PB6 / PB7 = USART1_TX / USART1_RX (AF0) for
- * the wiring-harness UART. Its protocol is not defined yet, so the
- * firmware leaves both pins in their reset state. */
+/* ---------------------------------------------------------------------------
+ * Harness UART -> J1 (main harness connector), read-only console.
+ * 3.3 V TTL, each line through a 1k series resistor. Not RS-232, not 5 V.
+ *
+ *   PB6 = USART1_TX (AF0), net HARNESS_UART_TX (was USB_TXD) -> J1 pin 1
+ *   PB7 = USART1_RX (AF0), net HARNESS_UART_RX (was USB_RXD) <- J1 pin 16
+ *
+ * The console only transmits. The USART receiver stays off and PB7 is kept
+ * in analog mode (high impedance, input buffer off) instead of AF0, so a
+ * floating or driven RX wire does nothing.
+ * With HARNESS_UART_ENABLE = 0 (pdu_config.h) neither pin is configured.
+ * If the USART changes, also rename the IRQ handler in stm32g0xx_it.c.
+ * ------------------------------------------------------------------------- */
+#define HARNESS_UART              USART1
+#define HARNESS_UART_IRQn         USART1_IRQn
+#define HARNESS_UART_CLK_ENABLE() __HAL_RCC_USART1_CLK_ENABLE()
+#define HARNESS_UART_TX_PORT      GPIOB      /* PB6, J1 pin 1 */
+#define HARNESS_UART_TX_PIN       GPIO_PIN_6
+#define HARNESS_UART_RX_PORT      GPIOB      /* PB7, J1 pin 16 */
+#define HARNESS_UART_RX_PIN       GPIO_PIN_7
+#define HARNESS_UART_AF           GPIO_AF0_USART1
 
 #endif /* BOARD_PINS_H */

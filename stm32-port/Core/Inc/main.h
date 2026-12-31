@@ -20,6 +20,7 @@ extern FDCAN_HandleTypeDef hfdcan1;
 extern TIM_HandleTypeDef   htim_drs;
 extern TIM_HandleTypeDef   htim_buzzer;
 extern UART_HandleTypeDef  huart_debug;
+extern UART_HandleTypeDef  huart_harness;
 
 void Error_Handler(void);
 

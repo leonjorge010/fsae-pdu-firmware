@@ -54,7 +54,7 @@
 #define LV_AVERAGE_SAMPLES      8u      /* moving average over 8 ADC sequences */
 
 /* ---------------------------------------------------------------------------
- * Total LV current (I_TOTAL, ADC1_IN18). Read only; debug UART, not CAN.
+ * Total LV current (I_TOTAL, ADC1_IN18). Read only; debug output, not CAN.
  * INA186A4 (gain 200) on a 0.5 mOhm shunt = 100 mV/A into the 12-bit ADC
  * at 3.3 V: I(A) = raw * 33 / 4095, about 33 A full scale.
  * I_TOTAL_ZERO_OFFSET_MV is the amplifier output at zero load. After the
@@ -236,6 +236,21 @@
 #define DEBUG_UART_BAUD         115200u
 #define DEBUG_UART_BUFFER_SIZE  512u
 #define DEBUG_PRINT_PERIOD_MS   500u
+
+/* ---------------------------------------------------------------------------
+ * Harness console (USART1 on J1, see board_pins.h): a transmit-only copy of
+ * every debug line. Same drop-when-full rule, separate buffer. The receiver
+ * is never enabled. 0 removes it and leaves PB6 / PB7 in their reset state.
+ * The buffer size must be a power of two.
+ * ------------------------------------------------------------------------- */
+#ifndef HARNESS_UART_ENABLE
+#define HARNESS_UART_ENABLE     1
+#endif
+#define HARNESS_UART_BAUD       115200u
+#define HARNESS_UART_BUFFER_SIZE 512u
+
+/* The status lines are formatted if at least one port prints them. */
+#define DEBUG_PRINT_ENABLE      (DEBUG_UART_ENABLE || HARNESS_UART_ENABLE)
 
 /* Status LED heartbeat: toggled every STATUS_LED_TOGGLE_MS, so 500 ms
  * gives a 1 Hz blink while the main loop is running. */

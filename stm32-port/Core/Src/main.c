@@ -24,6 +24,7 @@ FDCAN_HandleTypeDef hfdcan1;
 TIM_HandleTypeDef   htim_drs;
 TIM_HandleTypeDef   htim_buzzer;
 UART_HandleTypeDef  huart_debug;
+UART_HandleTypeDef  huart_harness;
 IWDG_HandleTypeDef  hiwdg;
 
 _Static_assert(IWDG_RELOAD_VALUE > 0u && IWDG_RELOAD_VALUE <= 4095u, "IWDG reload");
@@ -40,6 +41,9 @@ static void MX_TIM_BUZZER_Init(void);
 #endif
 #if DEBUG_UART_ENABLE
 static void MX_DEBUG_UART_Init(void);
+#endif
+#if HARNESS_UART_ENABLE
+static void MX_HARNESS_UART_Init(void);
 #endif
 
 int main(void)
@@ -58,6 +62,9 @@ int main(void)
 #endif
 #if DEBUG_UART_ENABLE
     MX_DEBUG_UART_Init();
+#endif
+#if HARNESS_UART_ENABLE
+    MX_HARNESS_UART_Init();
 #endif
 
     /* USER CODE BEGIN 2 */
@@ -356,6 +363,30 @@ static void MX_DEBUG_UART_Init(void)
     huart_debug.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_NO_INIT;
     if (HAL_UART_Init(&huart_debug) != HAL_OK) {
         Error_Handler();
+    }
+}
+#endif
+
+#if HARNESS_UART_ENABLE
+/* Transmit only: the receiver (RE) is never enabled, so harness RX traffic
+ * cannot raise a flag or an interrupt. */
+static void MX_HARNESS_UART_Init(void)
+{
+    huart_harness.Instance = HARNESS_UART;
+    huart_harness.Init.BaudRate = HARNESS_UART_BAUD;
+    huart_harness.Init.WordLength = UART_WORDLENGTH_8B;
+    huart_harness.Init.StopBits = UART_STOPBITS_1;
+    huart_harness.Init.Parity = UART_PARITY_NONE;
+    huart_harness.Init.Mode = UART_MODE_TX;
+    huart_harness.Init.HwFlowCtl = UART_HWCONTROL_NONE;
+    huart_harness.Init.OverSampling = UART_OVERSAMPLING_16;
+    huart_harness.Init.OneBitSampling = UART_ONE_BIT_SAMPLE_DISABLE;
+    huart_harness.Init.ClockPrescaler = UART_PRESCALER_DIV1;
+    huart_harness.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_NO_INIT;
+    if (HAL_UART_Init(&huart_harness) != HAL_OK) {
+        /* A console must not stop the PDU, so no Error_Handler here. With its
+         * IRQ off the buffer fills once and every later line is dropped. */
+        HAL_NVIC_DisableIRQ(HARNESS_UART_IRQn);
     }
 }
 #endif
