@@ -4,7 +4,7 @@
  * Target: STM32G0B1RET6 (LQFP64).
  *
  * All pin assignments below are confirmed against the PDU schematic dated
- * 2026-12-28 (Rev 0.1 label). "net" in a comment is the schematic net name;
+ * 2027-01-01 (Rev 0.1 label). "net" in a comment is the schematic net name;
  * the C names differ. If a pin changes in a later revision, update it here AND in
  * the CubeMX configuration (see stm32-port/CUBEMX.md). The Makefile defines
  * BOARD_PINS_CONFIRMED by default; a build without it (for example
@@ -103,7 +103,9 @@
 #define U9_IS_ADC_CHANNEL       ADC_CHANNEL_5
 
 /* Total LV current: INA186A4 (gain 200) across a 0.5 mOhm shunt = 100 mV/A,
- * through a 1k + 10 nF RC filter. Scaling is in pdu_config.h. */
+ * through a 1k + 10 nF RC filter. Scaling is in pdu_config.h.
+ * FYI: I_TOTAL also feeds CURRENT_SENSE_SIGNAL (J1-7, J5-5) through R65 1k.
+ * PC5 still reads I_TOTAL directly, so the firmware does not use that net. */
 #define I_TOTAL_PORT            GPIOC        /* I_TOTAL, PC5 (LQFP64 pin 26) */
 #define I_TOTAL_PIN             GPIO_PIN_5
 #define I_TOTAL_ADC_CHANNEL     ADC_CHANNEL_18
@@ -138,6 +140,16 @@
 
 #define BRAKE_PRESSED_PORT      GPIOC        /* PC8, input */
 #define BRAKE_PRESSED_PIN       GPIO_PIN_8
+
+/* ---------------------------------------------------------------------------
+ * USB VBUS detect, digital input, high = VBUS present. VBUS goes through
+ * R66 10k / R67 20k (C48 100 nF to GND), so 5 V gives about 3.3 V here.
+ * The divider drives the pin both ways (R67 holds it low without VBUS), so
+ * the internal pull is NONE. PC10 is FT (5 V tolerant, DS13560) and has no
+ * ADC channel. Debounced in vbus_detect.c (VBUS_DEBOUNCE_MS).
+ * ------------------------------------------------------------------------- */
+#define VBUS_DETECT_PORT        GPIOC        /* VBUS_DETECT, PC10 (LQFP64 pin 64) */
+#define VBUS_DETECT_PIN         GPIO_PIN_10
 
 /* ---------------------------------------------------------------------------
  * DRS servo PWM (50 Hz timer PWM)

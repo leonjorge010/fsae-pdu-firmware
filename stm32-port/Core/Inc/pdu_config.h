@@ -188,6 +188,29 @@
 #endif
 
 /* ---------------------------------------------------------------------------
+ * USB VBUS detect (PC10, see board_pins.h), debounced like the BSPD input:
+ * present only after VBUS_DEBOUNCE_MS of continuous high, cleared by any
+ * low sample. Debug output and the USB gate only; not on CAN. Limited to
+ * 1..50 ms, well inside the 100 ms USB allows from VBUS to attach.
+ * ------------------------------------------------------------------------- */
+#ifndef VBUS_DEBOUNCE_MS
+#define VBUS_DEBOUNCE_MS        20u
+#endif
+#if (VBUS_DEBOUNCE_MS < 1) || (VBUS_DEBOUNCE_MS > 50)
+#error "VBUS_DEBOUNCE_MS must be 1..50"
+#endif
+
+/* ---------------------------------------------------------------------------
+ * USB device. There is no USB stack, so this stays 0: the USB peripheral is
+ * held in reset and nothing can set the D+ pull-up. 1 compiles in the gate
+ * that connects only while VBUS is present; a future stack must go through
+ * it (rules in usb_gate.h).
+ * ------------------------------------------------------------------------- */
+#ifndef USB_DEVICE_ENABLE
+#define USB_DEVICE_ENABLE       0
+#endif
+
+/* ---------------------------------------------------------------------------
  * Cooling: water pump, radiator fan and battery fan start in this order,
  * one stage every COOLING_STAGGER_MS, to spread the inrush current.
  * ------------------------------------------------------------------------- */

@@ -15,7 +15,7 @@
 #include "pdu_app.h"
 
 #ifndef BOARD_PINS_CONFIRMED
-#warning "BOARD_PINS_CONFIRMED is not defined: board_pins.h matches the schematic dated 2026-12-28 (Rev 0.1 label); the Makefile defines it, add it to other build systems"
+#warning "BOARD_PINS_CONFIRMED is not defined: board_pins.h matches the schematic dated 2027-01-01 (Rev 0.1 label); the Makefile defines it, add it to other build systems"
 #endif
 /* USER CODE END Includes */
 
@@ -193,6 +193,12 @@ static void MX_GPIO_Init(void)
     init.Mode = GPIO_MODE_INPUT;
     init.Pull = GPIO_NOPULL;
     HAL_GPIO_Init(BRAKE_PRESSED_PORT, &init);
+
+    /* VBUS_DETECT: driven by the R66/R67 divider, internal pull NONE. */
+    init.Pin = VBUS_DETECT_PIN;
+    init.Mode = GPIO_MODE_INPUT;
+    init.Pull = GPIO_NOPULL;
+    HAL_GPIO_Init(VBUS_DETECT_PORT, &init);
 }
 
 /*
