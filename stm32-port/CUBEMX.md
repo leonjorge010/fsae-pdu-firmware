@@ -12,7 +12,7 @@ The steps below give exactly the settings the firmware expects, so a CubeIDE pro
 
 ## 2. Pinout
 
-Every pin below is **confirmed against the PDU schematic dated 2026-12-28 (Rev 0.1 label)**. Names in parentheses in the Pin column are the schematic net names. Use the pins from `Core/Inc/board_pins.h`, give each one the label shown (same name as the define without `_PORT`/`_PIN`), and update `board_pins.h` and CubeMX together if a later schematic revision moves a pin. The BSPD fault input must stay on a 5 V-tolerant (FT) pin (see the BSPD note below).
+Every pin below is **confirmed against the PDU schematic dated 2027-01-01 (Rev 0.1 label)**. Names in parentheses in the Pin column are the schematic net names. Use the pins from `Core/Inc/board_pins.h`, give each one the label shown (same name as the define without `_PORT`/`_PIN`), and update `board_pins.h` and CubeMX together if a later schematic revision moves a pin. The BSPD fault input must stay on a 5 V-tolerant (FT) pin (see the BSPD note below).
 
 | Function | Label | Mode | Pin (schematic net) |
 |---|---|---|---|
@@ -37,10 +37,13 @@ Every pin below is **confirmed against the PDU schematic dated 2026-12-28 (Rev 0
 | Status LED | `STATUS_LED` | GPIO_Output, low | PB3 |
 | Power good | `PGOOD` | GPIO_Input, no pull (open drain, 10k pull-up to 3.3 V fitted on the board) | PC1 |
 | Brake comparator | `BRAKE_PRESSED` | GPIO_Input, no pull (open drain, 10k pull-up to 3.3 V fitted on the board) | PC8 |
+| USB VBUS detect | `VBUS_DETECT` | GPIO_Input, no pull (R66 10k / R67 20k divider and C48 100 nF on the board) | PC10 (pin 64, `VBUS_DETECT`) |
 | DRS servo PWM | `DRS_PWM` | TIM3_CH1 (AF1) | PA6 |
 | Debug UART TX / RX (ST-Link VCP) | `DEBUG_UART_TX` / `DEBUG_UART_RX` | USART2_TX / USART2_RX | PA2 / PA3 |
 | Harness console TX (J1 pin 1) | `HARNESS_UART_TX` | USART1_TX (AF0) | PB6 (`HARNESS_UART_TX`) |
 | Harness console RX (J1 pin 16) | `HARNESS_UART_RX` | GPIO_Analog, no pull (receiver not used) | PB7 (`HARNESS_UART_RX`) |
+
+FYI, no pin change: `CURRENT_SENSE_SIGNAL` (J1-7, J5-5) is now fed from `I_TOTAL` through R65 1k. PC5 still reads `I_TOTAL` directly.
 
 The TCAN1044 STB pin is hardwired to GND (always normal mode). Do not assign an MCU pin to it.
 
@@ -118,6 +121,8 @@ Order matters: `pdu_sense.c` expects LV first, then U7, U8, U9, then I_TOTAL fif
 
 **USART1** (read-only harness console on J1, only with `HARNESS_UART_ENABLE = 1`): Asynchronous, 115200 baud, 8 bits, no parity, 1 stop bit, no flow control, **Data Direction = Transmit Only**. No DMA. NVIC: enable "USART1 global interrupt", priority 3. Do not enable the receiver or call any `HAL_UART_Receive` function on it.
 
+**USB:** leave it off, with PA11 / PA12 unassigned. There is no USB stack, and `usb_gate_init()` holds the peripheral in reset. A future stack must connect only through `usb_connect_update()` (rules in `usb_gate.h`), so do not let generated code call `HAL_PCD_Start()`.
+
 **IWDG:** leave it off in CubeMX. `main.c` starts it (prescaler /32, reload 999, about 1 s at the 32 kHz LSI, window disabled), refreshes it every loop, and freezes it while the debugger is halted. A second CubeMX init would fight that.
 
 ## 6. Project manager
@@ -129,8 +134,8 @@ Order matters: `pdu_sense.c` expects LV first, then U7, U8, U9, then I_TOTAL fif
 ## 7. After generating
 
 1. Copy these files from this folder into the generated project:
-   - `Core/Inc`: `board_pins.h`, `pdu_config.h`, `pdu_logic.h`, `pdu_app.h`, `pdu_can.h`, `pdu_sense.h`, `debug_uart.h`, `harness_uart.h`
-   - `Core/Src`: `pdu_logic.c`, `pdu_app.c`, `pdu_can.c`, `pdu_sense.c`, `debug_uart.c`, `harness_uart.c`
+   - `Core/Inc`: `board_pins.h`, `pdu_config.h`, `pdu_logic.h`, `pdu_app.h`, `pdu_can.h`, `pdu_sense.h`, `vbus_detect.h`, `usb_gate.h`, `debug_uart.h`, `harness_uart.h`
+   - `Core/Src`: `pdu_logic.c`, `pdu_app.c`, `pdu_can.c`, `pdu_sense.c`, `vbus_detect.c`, `usb_gate.c`, `debug_uart.c`, `harness_uart.c`
 2. The firmware names its handles by role. Map them to CubeMX's names in `main.h`, inside `USER CODE BEGIN EM`:
 
    ```c
