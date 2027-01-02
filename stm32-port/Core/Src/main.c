@@ -15,7 +15,7 @@
 #include "pdu_app.h"
 
 #ifndef BOARD_PINS_CONFIRMED
-#warning "BOARD_PINS_CONFIRMED is not defined: board_pins.h matches the schematic dated 2026-12-28 (Rev 0.1 label); the Makefile defines it, add it to other build systems"
+#warning "BOARD_PINS_CONFIRMED is not defined: the Makefile defines it, add it to other build systems"
 #endif
 /* USER CODE END Includes */
 
@@ -183,7 +183,8 @@ static void MX_GPIO_Init(void)
     gpio_output(STATUS_LED_PORT, STATUS_LED_PIN, GPIO_PIN_RESET);
 
     /* PGOOD and BRAKE_PRESSED (open-drain comparator with an external 10k
-     * pull-up to 3.3 V): plain inputs, internal pull NONE. */
+     * pull-up to 3.3 V): plain inputs, internal pull NONE. PC8 must stay
+     * an input and is never driven as an output. */
     init.Pin = PGOOD_PIN;
     init.Mode = GPIO_MODE_INPUT;
     init.Pull = GPIO_NOPULL;
@@ -193,6 +194,12 @@ static void MX_GPIO_Init(void)
     init.Mode = GPIO_MODE_INPUT;
     init.Pull = GPIO_NOPULL;
     HAL_GPIO_Init(BRAKE_PRESSED_PORT, &init);
+
+    /* VBUS_SENSE (PC10): driven by the R66/R67 divider, internal pull NONE. */
+    init.Pin = VBUS_SENSE_PIN;
+    init.Mode = GPIO_MODE_INPUT;
+    init.Pull = GPIO_NOPULL;
+    HAL_GPIO_Init(VBUS_SENSE_PORT, &init);
 }
 
 /*

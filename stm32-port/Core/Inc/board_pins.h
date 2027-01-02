@@ -3,12 +3,15 @@
  *
  * Target: STM32G0B1RET6 (LQFP64).
  *
- * All pin assignments below are confirmed against the PDU schematic dated
- * 2026-12-28 (Rev 0.1 label). "net" in a comment is the schematic net name;
- * the C names differ. If a pin changes in a later revision, update it here AND in
- * the CubeMX configuration (see stm32-port/CUBEMX.md). The Makefile defines
- * BOARD_PINS_CONFIRMED by default; a build without it (for example
- * `make BOARD_DEFS=`) prints a warning in main.c.
+ * Pin assignments follow the PDU pin map from schematic Rev 0.1 dated
+ * 2026-12-28. PC10 (net VBUS_SENSE) was added per the schematic dated
+ * 2027-01-01; it is the only MCU pin change since 2026-12-28. The latest
+ * schematic used for that net name is 2027-01-01c. "net" in a comment is
+ * the schematic net name; the C names differ. If a pin changes in a later
+ * revision, update it here AND in the CubeMX configuration (see
+ * stm32-port/CUBEMX.md). The Makefile defines BOARD_PINS_CONFIRMED by
+ * default; a build without it (for example `make BOARD_DEFS=`) prints a
+ * warning in main.c. This firmware has not been run on hardware.
  *
  * Pins to keep free: PA13/PA14 (SWDIO/SWCLK for the ST-Link, STDC14),
  * PF0/PF1 (8 MHz HSE crystal), PF2 (NRST).
@@ -23,9 +26,9 @@
 /* ---------------------------------------------------------------------------
  * CAN: internal FDCAN1 (classic mode) -> TCAN1044 transceiver
  * ------------------------------------------------------------------------- */
-#define CAN_RX_PORT             GPIOD        /* PD0, confirmed */
+#define CAN_RX_PORT             GPIOD        /* PD0 */
 #define CAN_RX_PIN              GPIO_PIN_0
-#define CAN_TX_PORT             GPIOD        /* PD1, confirmed */
+#define CAN_TX_PORT             GPIOD        /* PD1 */
 #define CAN_TX_PIN              GPIO_PIN_1
 #define CAN_GPIO_AF             GPIO_AF3_FDCAN1
 
@@ -38,8 +41,6 @@
  *   U7 BTS7008-2EPA: IN0 = water pump,   IN1 = radiator fan
  *   U8 BTS7200-2EPA: IN0 = brake light,  IN1 = buzzer
  *   U9 BTS7008-2EPA: IN0 = battery fan,  IN1 = spare (held off)
- *
- * All confirmed against the schematic.
  * ------------------------------------------------------------------------- */
 #define PUMP_PORT               GPIOB        /* U7 IN0, PB0, net PUMP_EN */
 #define PUMP_PIN                GPIO_PIN_0
@@ -103,7 +104,11 @@
 #define U9_IS_ADC_CHANNEL       ADC_CHANNEL_5
 
 /* Total LV current: INA186A4 (gain 200) across a 0.5 mOhm shunt = 100 mV/A,
- * through a 1k + 10 nF RC filter. Scaling is in pdu_config.h. */
+ * through a 1k + 10 nF RC filter. Scaling is in pdu_config.h.
+ * CURRENT_SENSE_SIGNAL (J1-7, J5-5) is not a PDU signal: J1-7 is a harness
+ * pass-through from the tractive current sensor to the BSPD. R65 1k taps
+ * I_TOTAL after the R52 1k / C46 10 nF filter; R65 is under review and may
+ * be removed. Firmware assumes PC5 / I_TOTAL is unloaded. */
 #define I_TOTAL_PORT            GPIOC        /* I_TOTAL, PC5 (LQFP64 pin 26) */
 #define I_TOTAL_PIN             GPIO_PIN_5
 #define I_TOTAL_ADC_CHANNEL     ADC_CHANNEL_18
@@ -121,7 +126,7 @@
  * DS13560): 5 V tolerant, with an analog switch that is off in GPIO input
  * mode, so it meets the FT rule.
  * ------------------------------------------------------------------------- */
-#define BSPD_FAULT_PORT         GPIOC        /* BSPD_FAULT_IN, PC0 (FT_a), confirmed */
+#define BSPD_FAULT_PORT         GPIOC        /* BSPD_FAULT_IN, PC0 (FT_a) */
 #define BSPD_FAULT_PIN          GPIO_PIN_0
 
 /* ---------------------------------------------------------------------------
@@ -136,13 +141,26 @@
 #define PGOOD_PORT              GPIOC        /* PC1, input */
 #define PGOOD_PIN               GPIO_PIN_1
 
-#define BRAKE_PRESSED_PORT      GPIOC        /* PC8, input */
+/* PC8 BRAKE_PRESSED must stay a GPIO input and never be driven as an
+ * output. A 47k series resistor may be added on this net. */
+#define BRAKE_PRESSED_PORT      GPIOC        /* PC8, input only */
 #define BRAKE_PRESSED_PIN       GPIO_PIN_8
+
+/* ---------------------------------------------------------------------------
+ * USB VBUS sense, digital input, high = VBUS present. Schematic net
+ * VBUS_SENSE (PC10, U1 pin 64): VBUS goes through R66 10k / R67 20k
+ * (C48 100 nF to GND), so 5 V gives about 3.3 V here. The divider drives
+ * the pin both ways (R67 holds it low without VBUS), so the internal pull
+ * is NONE. PC10 is FT (5 V tolerant, DS13560) and has no ADC channel.
+ * Debounced in vbus_detect.c (VBUS_DEBOUNCE_MS). Status prints vbus=.
+ * ------------------------------------------------------------------------- */
+#define VBUS_SENSE_PORT         GPIOC        /* VBUS_SENSE, PC10 (LQFP64 pin 64) */
+#define VBUS_SENSE_PIN          GPIO_PIN_10
 
 /* ---------------------------------------------------------------------------
  * DRS servo PWM (50 Hz timer PWM)
  * ------------------------------------------------------------------------- */
-#define DRS_PWM_PORT            GPIOA        /* DRS_PWM, PA6 = TIM3_CH1 (AF1), confirmed */
+#define DRS_PWM_PORT            GPIOA        /* DRS_PWM, PA6 = TIM3_CH1 (AF1) */
 #define DRS_PWM_PIN             GPIO_PIN_6
 #define DRS_TIM                 TIM3
 #define DRS_TIM_CHANNEL         TIM_CHANNEL_1

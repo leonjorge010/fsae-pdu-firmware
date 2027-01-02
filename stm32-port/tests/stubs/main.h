@@ -1,7 +1,7 @@
 /*
- * Host stand-in for Core/Inc/main.h: just enough of the USART registers and
- * HAL macros to run debug_uart.c and harness_uart.c on a PC. Bit positions
- * match the STM32G0B1.
+ * Host stand-in for Core/Inc/main.h: just enough of the USART, USB and RCC
+ * registers and HAL macros to run debug_uart.c, harness_uart.c and usb_gate.c
+ * on a PC. Bit positions match the STM32G0B1.
  */
 #ifndef MAIN_H
 #define MAIN_H
@@ -41,5 +41,29 @@ extern int irq_off_depth;
 
 extern UART_HandleTypeDef huart_debug;
 extern UART_HandleTypeDef huart_harness;
+
+typedef struct {
+    volatile uint32_t BCDR;
+} USB_DRD_TypeDef;
+
+typedef struct {
+    volatile uint32_t APBRSTR1, APBENR1;
+} RCC_TypeDef;
+
+extern USB_DRD_TypeDef fake_usb;
+extern RCC_TypeDef fake_rcc;
+#define USB_DRD_FS              (&fake_usb)
+#define RCC                     (&fake_rcc)
+
+#define USB_BCDR_DPPU           (1u << 15)
+#define RCC_APBRSTR1_USBRST     (1u << 13)
+#define RCC_APBENR1_USBEN       (1u << 13)
+
+#define SET_BIT(reg, bit)       ((reg) |= (bit))
+#define CLEAR_BIT(reg, bit)     ((reg) &= ~(bit))
+
+#define __HAL_RCC_USB_FORCE_RESET()     SET_BIT(RCC->APBRSTR1, RCC_APBRSTR1_USBRST)
+#define __HAL_RCC_USB_CLK_DISABLE()     CLEAR_BIT(RCC->APBENR1, RCC_APBENR1_USBEN)
+#define __HAL_RCC_USB_IS_CLK_DISABLED() ((RCC->APBENR1 & RCC_APBENR1_USBEN) == 0u)
 
 #endif /* MAIN_H */

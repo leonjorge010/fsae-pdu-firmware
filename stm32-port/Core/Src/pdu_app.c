@@ -11,8 +11,11 @@
 #include "pdu_can.h"
 #include "pdu_logic.h"
 #include "pdu_sense.h"
+#include "usb_gate.h"
+#include "vbus_detect.h"
 
 static pdu_logic_t pdu;
+static vbus_detect_t vbus;
 static uint32_t last_data_tx_ms;
 static uint32_t last_debug_ms;
 static uint32_t last_led_ms;
@@ -146,11 +149,12 @@ static void debug_report(uint32_t now)
                  bts->is_mv[BTS_U9][1], (unsigned long)bts->load_ma[BTS_U9][1],
                  (unsigned)bts->fault[BTS_U9][1]);
     const uint16_t itotal_raw = pdu_sense_itotal_raw();
-    debug_printf("  I_total=%lumA(raw=%u) pgood=%u brake_pressed=%u\r\n",
+    debug_printf("  I_total=%lumA(raw=%u) pgood=%u brake_pressed=%u vbus=%u\r\n",
                  (unsigned long)pdu_itotal_raw_to_ma(itotal_raw, I_TOTAL_ZERO_OFFSET_MV),
                  itotal_raw,
                  HAL_GPIO_ReadPin(PGOOD_PORT, PGOOD_PIN) == GPIO_PIN_SET,
-                 HAL_GPIO_ReadPin(BRAKE_PRESSED_PORT, BRAKE_PRESSED_PIN) == GPIO_PIN_SET);
+                 HAL_GPIO_ReadPin(BRAKE_PRESSED_PORT, BRAKE_PRESSED_PIN) == GPIO_PIN_SET,
+                 vbus.vbus_present);
 #else
     (void)now;
 #endif
@@ -162,6 +166,8 @@ void pdu_app_init(void)
 
     pdu_logic_init(&pdu, now);
     apply_outputs(&pdu.out);
+    vbus_detect_init(&vbus);
+    usb_gate_init();
 
     if (HAL_TIM_PWM_Start(&htim_drs, DRS_TIM_CHANNEL) != HAL_OK) {
         Error_Handler();
@@ -175,7 +181,7 @@ void pdu_app_init(void)
     last_led_ms = now;
     debug_printf("\r\nPDU STM32G0B1 start (pins: %s)\r\n",
 #ifdef BOARD_PINS_CONFIRMED
-                 "confirmed, schematic 2026-12-28"
+                 "schematic 2027-01-01"
 #else
                  "UNCONFIRMED"
 #endif
@@ -210,6 +216,10 @@ void pdu_app_run(void)
             last_data_tx_ms = now;
         }
     }
+
+    vbus_detect_update(&vbus, HAL_GPIO_ReadPin(VBUS_SENSE_PORT, VBUS_SENSE_PIN) == GPIO_PIN_SET,
+                       now);
+    usb_connect_update(vbus.vbus_present);
 
     if ((uint32_t)(now - last_debug_ms) >= DEBUG_PRINT_PERIOD_MS) {
         last_debug_ms = now;
