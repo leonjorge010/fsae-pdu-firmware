@@ -21,8 +21,10 @@ void usb_gate_init(void)
 void usb_connect_update(bool vbus_present)
 {
 #if USB_DEVICE_ENABLE
-    /* USB registers are not accessible without the clock. */
-    if (__HAL_RCC_USB_IS_CLK_DISABLED()) {
+    /* USB registers are not accessible without the clock, or while the
+     * peripheral is held in reset. */
+    if (__HAL_RCC_USB_IS_CLK_DISABLED() ||
+        ((RCC->APBRSTR1 & RCC_APBRSTR1_USBRST) != 0u)) {
         return;
     }
     /* Compared with the register, not a saved state, so a DPPU set behind

@@ -188,7 +188,7 @@
 #endif
 
 /* ---------------------------------------------------------------------------
- * USB VBUS detect (PC10, see board_pins.h), debounced like the BSPD input:
+ * USB VBUS sense (PC10 VBUS_SENSE, see board_pins.h), debounced like the BSPD input:
  * present only after VBUS_DEBOUNCE_MS of continuous high, cleared by any
  * low sample. Debug output and the USB gate only; not on CAN. Limited to
  * 1..50 ms, well inside the 100 ms USB allows from VBUS to attach.

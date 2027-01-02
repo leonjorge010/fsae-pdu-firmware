@@ -181,7 +181,7 @@ void pdu_app_init(void)
     last_led_ms = now;
     debug_printf("\r\nPDU STM32G0B1 start (pins: %s)\r\n",
 #ifdef BOARD_PINS_CONFIRMED
-                 "confirmed, schematic 2027-01-01"
+                 "schematic 2027-01-01"
 #else
                  "UNCONFIRMED"
 #endif
@@ -217,7 +217,7 @@ void pdu_app_run(void)
         }
     }
 
-    vbus_detect_update(&vbus, HAL_GPIO_ReadPin(VBUS_DETECT_PORT, VBUS_DETECT_PIN) == GPIO_PIN_SET,
+    vbus_detect_update(&vbus, HAL_GPIO_ReadPin(VBUS_SENSE_PORT, VBUS_SENSE_PIN) == GPIO_PIN_SET,
                        now);
     usb_connect_update(vbus.vbus_present);
 

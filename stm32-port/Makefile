@@ -9,9 +9,9 @@
 # Pass extra defines with EXTRA_DEFS, for example
 #   make EXTRA_DEFS="-DBUZZER_PASSIVE_PWM=1"
 #
-# board_pins.h is confirmed against the PDU schematic dated 2027-01-01
-# (Rev 0.1 label), so BOARD_DEFS defines BOARD_PINS_CONFIRMED by default.
-# `make BOARD_DEFS=` builds without it (main.c then warns).
+# PC10 VBUS_SENSE was added per the schematic dated 2027-01-01; BOARD_DEFS
+# defines BOARD_PINS_CONFIRMED by default. `make BOARD_DEFS=` builds without
+# it (main.c then warns).
 
 TARGET    := pdu
 BUILD_DIR := build
@@ -124,6 +124,13 @@ test: | $(BUILD_DIR)/test
 	set -e; for usb in 0 1; do \
 	  $(HOST_CC) -std=c11 -Wall -Wextra -Werror -Itests/stubs -ICore/Inc \
 	    -DUSB_DEVICE_ENABLE=$$usb \
+	    tests/test_vbus_usb.c Core/Src/vbus_detect.c Core/Src/usb_gate.c \
+	    -o $(BUILD_DIR)/test/test_vbus_usb; \
+	  ./$(BUILD_DIR)/test/test_vbus_usb; \
+	done
+	set -e; for ms in 1 50; do \
+	  $(HOST_CC) -std=c11 -Wall -Wextra -Werror -Itests/stubs -ICore/Inc \
+	    -DUSB_DEVICE_ENABLE=1 -DVBUS_DEBOUNCE_MS=$$ms \
 	    tests/test_vbus_usb.c Core/Src/vbus_detect.c Core/Src/usb_gate.c \
 	    -o $(BUILD_DIR)/test/test_vbus_usb; \
 	  ./$(BUILD_DIR)/test/test_vbus_usb; \

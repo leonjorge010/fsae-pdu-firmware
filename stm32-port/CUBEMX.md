@@ -12,7 +12,7 @@ The steps below give exactly the settings the firmware expects, so a CubeIDE pro
 
 ## 2. Pinout
 
-Every pin below is **confirmed against the PDU schematic dated 2027-01-01 (Rev 0.1 label)**. Names in parentheses in the Pin column are the schematic net names. Use the pins from `Core/Inc/board_pins.h`, give each one the label shown (same name as the define without `_PORT`/`_PIN`), and update `board_pins.h` and CubeMX together if a later schematic revision moves a pin. The BSPD fault input must stay on a 5 V-tolerant (FT) pin (see the BSPD note below).
+PC10 `VBUS_SENSE` was added per the schematic dated 2027-01-01; it is the only MCU pin change since Rev 0.1 of 2026-12-28. Names in parentheses in the Pin column are the schematic net names. Use the pins from `Core/Inc/board_pins.h`, give each one the label shown (same name as the define without `_PORT`/`_PIN`), and update `board_pins.h` and CubeMX together if a later schematic revision moves a pin. The BSPD fault input must stay on a 5 V-tolerant (FT) pin (see the BSPD note below). This firmware has not been run on hardware.
 
 | Function | Label | Mode | Pin (schematic net) |
 |---|---|---|---|
@@ -36,14 +36,14 @@ Every pin below is **confirmed against the PDU schematic dated 2027-01-01 (Rev 0
 | BSPD fault | `BSPD_FAULT` | GPIO_Input, no pull (100k pull-up fitted on the board; never pull-down) | PC0 |
 | Status LED | `STATUS_LED` | GPIO_Output, low | PB3 |
 | Power good | `PGOOD` | GPIO_Input, no pull (open drain, 10k pull-up to 3.3 V fitted on the board) | PC1 |
-| Brake comparator | `BRAKE_PRESSED` | GPIO_Input, no pull (open drain, 10k pull-up to 3.3 V fitted on the board) | PC8 |
-| USB VBUS detect | `VBUS_DETECT` | GPIO_Input, no pull (R66 10k / R67 20k divider and C48 100 nF on the board) | PC10 (pin 64, `VBUS_DETECT`) |
+| Brake comparator | `BRAKE_PRESSED` | GPIO_Input only, no pull (open drain, 10k pull-up to 3.3 V fitted on the board). Never configure PC8 as an output. A 47k series resistor may be added | PC8 |
+| USB VBUS sense | `VBUS_SENSE` | GPIO_Input, no pull (R66 10k / R67 20k divider and C48 100 nF on the board) | PC10 (pin 64, `VBUS_SENSE`) |
 | DRS servo PWM | `DRS_PWM` | TIM3_CH1 (AF1) | PA6 |
 | Debug UART TX / RX (ST-Link VCP) | `DEBUG_UART_TX` / `DEBUG_UART_RX` | USART2_TX / USART2_RX | PA2 / PA3 |
 | Harness console TX (J1 pin 1) | `HARNESS_UART_TX` | USART1_TX (AF0) | PB6 (`HARNESS_UART_TX`) |
 | Harness console RX (J1 pin 16) | `HARNESS_UART_RX` | GPIO_Analog, no pull (receiver not used) | PB7 (`HARNESS_UART_RX`) |
 
-FYI, no pin change: `CURRENT_SENSE_SIGNAL` (J1-7, J5-5) is now fed from `I_TOTAL` through R65 1k. PC5 still reads `I_TOTAL` directly.
+`CURRENT_SENSE_SIGNAL` (J1-7, J5-5) is not a PDU signal: J1-7 is a harness pass-through from the tractive current sensor to the BSPD. R65 1k taps `I_TOTAL` after the R52 1k / C46 10 nF filter; R65 is under review and may be removed. Firmware assumes PC5 / `I_TOTAL` is unloaded. Do not assign an MCU pin to `CURRENT_SENSE_SIGNAL`.
 
 The TCAN1044 STB pin is hardwired to GND (always normal mode). Do not assign an MCU pin to it.
 
@@ -52,6 +52,10 @@ PB6 / PB7 go to J1 through 1k resistors (previously nets USB_TXD / USB_RXD). J1 
 Load outputs (pump, fans, brake, buzzer, spare) and every DSEL pin: push-pull, no pull, low speed, initial level **Low**. Every DEN pin: same settings, initial level **High** (current sense enabled, DSEL on channel 0).
 
 BSPD fault input: GPIO pull = **No pull-up and no pull-down**. Every board has a 100k pull-up to 3.3 V fitted on the MCU side of the 10k series resistor and BAT54S clamp (plus an optional 10 nF to GND, recommended fitted), so a disconnected BSPD cable reads high, which is a fault (fail-safe). The pin must be **5 V-tolerant (FT)**: the clamp lets the input sit near 3.5 V on a fault. PC0 is FT_a on the STM32G0B1 (LQFP64 pin 13), so it meets that rule. Debouncing is in firmware (`BSPD_DEBOUNCE_MS`); do not add an EXTI or input filter in CubeMX. Never pick "Pull-up": in parallel with the fitted 100k, a healthy low can sit at about 1.1 V, above VIL (see `pdu_config.h`). Never pick "Pull-down": against the 100k pull-up it holds an unplugged input low, which reads as healthy.
+
+PC8 `BRAKE_PRESSED`: GPIO_Input only. Never configure PC8 as an output. A 47k series resistor may be added on this net.
+
+PC10 `VBUS_SENSE`: GPIO_Input, no pull. Debouncing is in firmware (`VBUS_DEBOUNCE_MS`); do not add an EXTI or input filter in CubeMX.
 
 ## 3. System core
 

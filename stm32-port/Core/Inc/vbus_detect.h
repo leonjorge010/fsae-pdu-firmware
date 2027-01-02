@@ -1,5 +1,5 @@
 /*
- * vbus_detect.h - debounced USB VBUS presence (PC10, see board_pins.h).
+ * vbus_detect.h - debounced USB VBUS presence (PC10 VBUS_SENSE, see board_pins.h).
  *
  * Plain C with no HAL calls, so it is unit-tested on a PC. Same scheme as
  * the BSPD debounce in pdu_logic.c: VBUS counts as present only after the

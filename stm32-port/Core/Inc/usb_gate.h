@@ -28,8 +28,8 @@
 void usb_gate_init(void);
 
 /* Set DPPU while vbus_present, clear it otherwise. Call every main-loop
- * pass. Does nothing with USB_DEVICE_ENABLE = 0 or while the USB peripheral
- * clock is off. */
+ * pass. Does nothing with USB_DEVICE_ENABLE = 0, while the USB peripheral
+ * clock is off, or while USB is held in reset. */
 void usb_connect_update(bool vbus_present);
 
 #endif /* USB_GATE_H */

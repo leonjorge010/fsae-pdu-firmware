@@ -89,14 +89,25 @@ static void test_gate(void)
 {
     /* Clock off: registers are left alone. */
     fake_rcc.APBENR1 = 0u;
+    fake_rcc.APBRSTR1 = 0u;
     fake_usb.BCDR = 0u;
     usb_gate_init();
     usb_connect_update(true);
     CHECK(fake_usb.BCDR == 0u);
     CHECK(fake_rcc.APBENR1 == 0u && fake_rcc.APBRSTR1 == 0u);   /* the stack owns these */
 
-    /* Clock on: init disconnects, then DPPU follows VBUS and only DPPU. */
+    /* Clock on but USB held in reset: registers are left alone. */
     fake_rcc.APBENR1 = RCC_APBENR1_USBEN;
+    fake_rcc.APBRSTR1 = RCC_APBRSTR1_USBRST;
+    fake_usb.BCDR = USB_BCDR_DPPU | OTHER_BCDR_BITS;
+    usb_connect_update(true);
+    CHECK(fake_usb.BCDR == (USB_BCDR_DPPU | OTHER_BCDR_BITS));
+    usb_connect_update(false);
+    CHECK(fake_usb.BCDR == (USB_BCDR_DPPU | OTHER_BCDR_BITS));
+
+    /* Clock on, reset released: init disconnects, then DPPU follows VBUS
+     * and only DPPU. */
+    fake_rcc.APBRSTR1 = 0u;
     fake_usb.BCDR = USB_BCDR_DPPU | OTHER_BCDR_BITS;
     usb_gate_init();
     CHECK(fake_usb.BCDR == OTHER_BCDR_BITS);

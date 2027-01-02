@@ -4,11 +4,11 @@ C firmware for the new PDU board: STM32G0B1RET6 (LQFP64), 8 MHz HSE crystal, int
 
 See the [top-level README](../README.md) for the CAN protocol, the mapping from the Arduino code and the open TODOs. The port is based on `cbu-sae-ev/c6-computer-system` (`firmware/pdu`) by Jacob Santos and Christian Kuklis. The 500 ms CAN timeout assumes `0x541` at 20 Hz, verified against the team's C6 ECU (`SendPDUControl` every 50 ms via `TIMER_CAN_SEND_MS`, in every state including ERROR).
 
-> **Pins confirmed against the schematic dated 2027-01-01 (Rev 0.1 label).** Every MCU pin is in `Core/Inc/board_pins.h` and was checked against that PDU schematic. The Makefile defines `BOARD_PINS_CONFIRMED` by default; `make BOARD_DEFS=` builds without it, and `main.c` then prints a warning. If a later schematic revision moves a pin, update `board_pins.h` and `CUBEMX.md` together.
+> **PC10 `VBUS_SENSE` was added per the schematic dated 2027-01-01.** It is the only MCU pin change since Rev 0.1 of 2026-12-28. Every MCU pin is in `Core/Inc/board_pins.h`. The Makefile defines `BOARD_PINS_CONFIRMED` by default; `make BOARD_DEFS=` builds without it, and `main.c` then prints a warning. If a later schematic revision moves a pin, update `board_pins.h` and `CUBEMX.md` together. This firmware has not been run on hardware.
 
-## Pins (schematic dated 2027-01-01, Rev 0.1 label)
+## Pins
 
-Names in `code` next to a pin are the schematic net names.
+Names in `code` next to a pin are the schematic net names. PC10 is net `VBUS_SENSE` on the 2027-01-01 schematic (latest 2027-01-01c).
 
 | Function | Pin | Notes |
 |---|---|---|
@@ -21,21 +21,21 @@ Names in `code` next to a pin are the schematic net names.
 | BSPD_FAULT_IN | PC0 (FT_a) | Active high, 100k pull-up on the board, internal pull NONE |
 | Status LED | PB3 | Push-pull output, 1 Hz heartbeat |
 | PGOOD | PC1 | Input, no pull (open drain, 10k pull-up to 3.3 V on the board); debug output only |
-| BRAKE_PRESSED | PC8 | Input, no pull (open-drain comparator, 10k pull-up to 3.3 V on the board); debug output only |
-| VBUS_DETECT | PC10 (pin 64, FT) | Input, no pull. USB VBUS through R66 10k / R67 20k with C48 100 nF: 5 V gives about 3.3 V. High = VBUS present. Debounced; debug output and the USB gate only. See [USB VBUS detect](#usb-vbus-detect-and-the-usb-gate) |
+| BRAKE_PRESSED | PC8 | Input only, no pull (open-drain comparator, 10k pull-up to 3.3 V on the board); never driven as an output. A 47k series resistor may be added. Debug output only |
+| VBUS_SENSE | PC10 (pin 64, FT) | Input, no pull. USB VBUS through R66 10k / R67 20k with C48 100 nF: 5 V gives about 3.3 V. High = VBUS present. Debounced; debug output and the USB gate only. See [USB VBUS sense](#usb-vbus-sense-and-the-usb-gate) |
 | DRS_PWM | PA6 = TIM3_CH1 (AF1) | 50 Hz servo PWM |
 | Debug UART (ST-Link VCP) | PA2 / PA3 = USART2 (AF1) | 115200 8N1 |
 | Harness console TX | PB6 = USART1_TX (AF0) `HARNESS_UART_TX` (was `USB_TXD`) | 1k to J1 pin 1. Read-only console, 115200 8N1, 3.3 V TTL |
 | Harness console RX | PB7 (USART1_RX on AF0, not used) `HARNESS_UART_RX` (was `USB_RXD`) | 1k to J1 pin 16. Receiver off, pin held in analog mode |
 | SWD, HSE, NRST | PA13 / PA14, PF0 / PF1, PF2 | Keep free |
 
-FYI, no firmware change: `CURRENT_SENSE_SIGNAL` (J1-7, J5-5) is now fed from `I_TOTAL` through R65 1k. PC5 still reads `I_TOTAL` directly.
+`CURRENT_SENSE_SIGNAL` (J1-7, J5-5) is not a PDU signal: J1-7 is a harness pass-through from the tractive current sensor to the BSPD. R65 1k taps `I_TOTAL` after the R52 1k / C46 10 nF filter; R65 is under review and may be removed. Firmware assumes PC5 / `I_TOTAL` is unloaded.
 
 ## Layout
 
 | Path | What it is |
 |---|---|
-| `Core/Inc/board_pins.h` | Every MCU pin (confirmed against the schematic dated 2027-01-01, Rev 0.1 label) |
+| `Core/Inc/board_pins.h` | Every MCU pin. PC10 `VBUS_SENSE` was added per the schematic dated 2027-01-01 |
 | `Core/Inc/pdu_config.h` | CAN IDs and bit timing, thresholds, timings, buzzer/DRS/BSPD options |
 | `Core/Src/main.c` | Clock tree and peripheral init (CubeMX style), calls the app |
 | `Core/Src/stm32g0xx_hal_msp.c` | Peripheral clocks and pin muxing |
@@ -133,15 +133,15 @@ An INA186A4 (gain 200) across a 0.5 mΩ shunt gives 100 mV/A on PC5 (ADC1_IN18),
 
 IN18 cannot go in the STM32G0's "fully configurable" ADC sequencer (its rank fields hold channels 0-14 only), so ADC1 uses the fixed sequencer, which converts in channel-number order: IN0 LV, IN1 U7, IN4 U8, IN5 U9, IN18 I_TOTAL. That is the order `pdu_sense.c` reads them in, and a `_Static_assert` in `main.c` keeps it that way.
 
-## USB VBUS detect and the USB gate
+## USB VBUS sense and the USB gate
 
-USB VBUS reaches PC10 (`VBUS_DETECT`) through R66 10k / R67 20k with C48 100 nF, about 3.3 V at 5 V. PC10 is a digital input with no internal pull; it has no ADC channel. `vbus_detect.c` debounces it like the BSPD input: `vbus_present` is set after `VBUS_DEBOUNCE_MS` (default 20 ms, build error outside 1-50 ms) of continuous high, and any low reading clears it at once. It is shown as `vbus=` in the debug output and is not on CAN.
+USB VBUS reaches PC10 (net `VBUS_SENSE`, U1 pin 64) through R66 10k / R67 20k with C48 100 nF, about 3.3 V at 5 V. PC10 is a digital input with no internal pull; it has no ADC channel. `vbus_detect.c` debounces it like the BSPD input: `vbus_present` is set after `VBUS_DEBOUNCE_MS` (default 20 ms, build error outside 1-50 ms) of continuous high, and any low reading clears it at once. It is shown as `vbus=` in the debug output and is not on CAN.
 
-**There is no USB stack and USB never connects.** With `USB_DEVICE_ENABLE = 0` (default) the USB peripheral is held in reset with its clock off, and the code that sets the D+ pull-up (`USB_BCDR.DPPU`) is not compiled.
+**There is no USB stack and USB never connects.** With `USB_DEVICE_ENABLE = 0` (default) the USB peripheral is held in reset with its clock off, and the code that sets the D+ pull-up (`USB_DRD_FS->BCDR.DPPU`) is not compiled.
 
 **A future USB stack must go through the gate**, `usb_connect_update()` in `usb_gate.c`. It sets DPPU only while `vbus_present` is true and clears it when VBUS goes away. The rules are in `usb_gate.h`:
 
-- Build with `USB_DEVICE_ENABLE = 1`. On its own this still connects nothing, because the gate does nothing until a stack turns the USB clock on.
+- Build with `USB_DEVICE_ENABLE = 1`. On its own this still connects nothing, because the gate does nothing until a stack turns the USB clock on and releases USB from reset.
 - The stack must not set DPPU itself. `HAL_PCD_Start()`, `HAL_PCD_DevConnect()` and TinyUSB's `dcd_connect()` all do, so leave those calls out or route them to the gate.
 - Finish initializing the stack before `pdu_app_run()` first runs.
 
@@ -160,7 +160,7 @@ Details are in the top-level README (behavior change 3) and `pdu_config.h`.
 
 ## How the build was checked
 
-- `make` with `arm-none-eabi-gcc` 13.2.1 against the pinned ST sources (`BOARD_PINS_CONFIRMED` defined by default): links with no warnings. RAM 4808 B (3.26%), FLASH 20032 B (3.82%). Before VBUS detect and the USB gate were added it was RAM 4800 B, FLASH 19868 B. With `-DHARNESS_UART_ENABLE=0`: RAM 4144 B, FLASH 19696 B. With `-DUSB_DEVICE_ENABLE=1` (gate compiled in, still no stack): RAM 4808 B, FLASH 20068 B.
+- `make` with `arm-none-eabi-gcc` 13.2.1 against the pinned ST sources (`BOARD_PINS_CONFIRMED` defined by default): links with no warnings. RAM 4808 B (3.26%), FLASH 20020 B (3.82%). Before VBUS sense and the USB gate were added it was RAM 4800 B, FLASH 19868 B. With `-DHARNESS_UART_ENABLE=0`: RAM 4144 B, FLASH 19684 B. With `-DUSB_DEVICE_ENABLE=1` (gate compiled in, still no stack): RAM 4808 B, FLASH 20068 B.
 - Also built with `make EXTRA_DEFS="-DBOARD_PINS_CONFIRMED -Werror"` (same result), with each on/off combination of `DEBUG_UART_ENABLE` and `HARNESS_UART_ENABLE` and `-Werror`, with `-DUSB_DEVICE_ENABLE=1 -Werror`, with `-DBUZZER_PASSIVE_PWM=1 -Werror`, and with passive PWM, debug UART off and `-DI_TOTAL_ZERO_OFFSET_MV=4` with `-Werror`. `make BOARD_DEFS=` builds with only the unconfirmed-pin warning from `main.c`. `-DBSPD_FAULT_ACTIVE_HIGH=0`, `-DBSPD_INPUT_PULL=...`, any `-DBSPD_INTERNAL_PULLUP` and `BSPD_DEBOUNCE_MS` or `VBUS_DEBOUNCE_MS` outside 1-50 stop the build with an `#error`, as intended.
-- `make test` passes: protocol bytes, LV scaling and hysteresis, cooling stagger and the 500 ms fail-safe (DRS closed, buzzer off, brake held, cooling on, including across the 32-bit tick wrap), buzzer off at boot and following bit 1 (other bits do not sound it), forced off on timeout while the stored bit stays set, resumed when CAN returns with the bit set (including a second timeout and a frame exactly on the 500 ms deadline, across the tick wrap), the BTS current conversion and 3.1 V fault threshold, the I_TOTAL scaling (33 A full scale, zero-offset subtraction, clamp at 0), and the BSPD debounce (clear at boot, a high glitch shorter than the debounce is not reported, sustained high reported exactly at the threshold, a low reading clears at once and restarts the timer, also across the tick wrap; also passes with `BSPD_DEBOUNCE_MS` at 1 and 50). It then tests the VBUS debounce (the same cases, plus contact bounce; also passes with `VBUS_DEBOUNCE_MS` at 1 and 50) and the USB gate with `USB_DEVICE_ENABLE` at 0 (USB held in reset, D+ pull-up never set) and 1 (D+ pull-up follows VBUS, other register bits untouched, nothing written while the USB clock is off). Last, it runs both UART drivers against a fake USART, in all four enable combinations: identical lines on both ports, ring wrap, whole lines dropped when the buffer is full with a transmitter that never drains, a stuck port not affecting the other, and received bytes and ORE/NE/FE/PE flags having no effect on the harness port.
-- Not run on hardware yet. The pins are confirmed against the schematic dated 2027-01-01 (Rev 0.1 label), but no board has been flashed.
+- `make test` passes: protocol bytes, LV scaling and hysteresis, cooling stagger and the 500 ms fail-safe (DRS closed, buzzer off, brake held, cooling on, including across the 32-bit tick wrap), buzzer off at boot and following bit 1 (other bits do not sound it), forced off on timeout while the stored bit stays set, resumed when CAN returns with the bit set (including a second timeout and a frame exactly on the 500 ms deadline, across the tick wrap), the BTS current conversion and 3.1 V fault threshold, the I_TOTAL scaling (33 A full scale, zero-offset subtraction, clamp at 0), and the BSPD debounce (clear at boot, a high glitch shorter than the debounce is not reported, sustained high reported exactly at the threshold, a low reading clears at once and restarts the timer, also across the tick wrap; also passes with `BSPD_DEBOUNCE_MS` at 1 and 50). It then tests the VBUS debounce (the same cases, plus contact bounce; also passes with `VBUS_DEBOUNCE_MS` at 1 and 50) and the USB gate with `USB_DEVICE_ENABLE` at 0 (USB held in reset, D+ pull-up never set) and 1 (D+ pull-up follows VBUS, other register bits untouched, nothing written while the USB clock is off or USB is held in reset). Last, it runs both UART drivers against a fake USART, in all four enable combinations: identical lines on both ports, ring wrap, whole lines dropped when the buffer is full with a transmitter that never drains, a stuck port not affecting the other, and received bytes and ORE/NE/FE/PE flags having no effect on the harness port.
+- Not run on hardware yet. PC10 `VBUS_SENSE` was added per the schematic dated 2027-01-01; no board has been flashed.
